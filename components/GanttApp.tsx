@@ -1,13 +1,14 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Resizable } from "re-resizable";
-import { AlertTriangle, CopyPlus, Eye, Search, X } from "lucide-react";
+import { AlertTriangle, Calendar, CopyPlus, Eye, Search, Wallet, X } from "lucide-react";
 import clsx from "clsx";
 import { useShallow } from "zustand/react/shallow";
 import { useStore, selectVisibleOrder, setPersistSuppressed } from "@/lib/store";
 import { createHistoryState } from "@/lib/history";
 import { isFilterActive, type StatusFilter } from "@/lib/filter-tasks";
+import { computeProjectStats } from "@/lib/project-stats";
 import type { GanttData } from "@/lib/types";
 import { decodeSharePayload, extractShareHash } from "@/lib/share";
 import Toolbar from "./Toolbar";
@@ -267,6 +268,8 @@ export default function GanttApp() {
       )}
       {shareOpen && <ShareDialog onClose={() => setShareOpen(false)} />}
 
+      <ProjectStatsBar />
+
       <LanguageSwitch />
     </div>
   );
@@ -423,6 +426,192 @@ function ExportHeader() {
       />
     </div>
   );
+}
+
+function ProjectStatsBar() {
+  const t = useT();
+  const tasks = useStore((s) => s.tasks);
+  const order = useStore((s) => s.order);
+  const statusFilter = useStore((s) => s.statusFilter);
+  const setStatusFilter = useStore((s) => s.setStatusFilter);
+
+  const stats = useMemo(() => computeProjectStats(tasks, order), [tasks, order]);
+
+  if (stats.totalCount === 0) return null;
+
+  const toggleFilter = (target: StatusFilter) => {
+    setStatusFilter(statusFilter === target ? "all" : target);
+  };
+
+  const formatSpan = (start: string, end: string) => {
+    const sameYear = start.slice(0, 4) === end.slice(0, 4);
+    if (start === end) return format(fromISO(start), "d MMM yyyy");
+    const left = format(fromISO(start), sameYear ? "d MMM" : "d MMM yyyy");
+    const right = format(fromISO(end), "d MMM yyyy");
+    return `${left} – ${right}`;
+  };
+
+  const statusPills: {
+    status: Exclude<StatusFilter, "all">;
+    count: number;
+    label: string;
+    dotClass: string;
+    activeClass: string;
+  }[] = [
+    {
+      status: "done",
+      count: stats.doneCount,
+      label: stats.doneCount === 1 ? t.stats_done_one : t.stats_done_other,
+      dotClass: "bg-moss rounded-full",
+      activeClass: "bg-moss-soft/70 border-moss/40 text-ink",
+    },
+    {
+      status: "active",
+      count: stats.activeCount,
+      label: stats.activeCount === 1 ? t.stats_active_one : t.stats_active_other,
+      dotClass: "bg-marine rounded-full",
+      activeClass: "bg-marine-soft/60 border-marine/40 text-ink",
+    },
+    {
+      status: "pending",
+      count: stats.pendingCount,
+      label: stats.pendingCount === 1 ? t.stats_pending_one : t.stats_pending_other,
+      dotClass: "bg-ink-muted/60 rounded-full",
+      activeClass: "bg-paper-warm border-ink/30 text-ink",
+    },
+    {
+      status: "milestone",
+      count: stats.milestoneCount,
+      label:
+        stats.milestoneCount === 1 ? t.stats_milestone_one : t.stats_milestone_other,
+      dotClass: "bg-accent rotate-45 rounded-[1px]",
+      activeClass: "bg-accent-soft/60 border-accent/40 text-ink",
+    },
+  ];
+
+  return (
+    <footer
+      aria-label={t.stats_bar_label}
+      data-no-export="true"
+      className="shrink-0 sticky bottom-0 z-30 min-h-[40px] pl-24 pr-5 py-1.5 bg-paper/95 backdrop-blur-md border-t border-paper-line flex items-center gap-x-3 gap-y-1.5 flex-wrap text-[11px] font-mono text-ink-muted"
+    >
+      <div className="flex items-center gap-1.5 whitespace-nowrap tabular-nums text-ink-soft">
+        <span className="font-medium text-ink">
+          {stats.leafCount} {stats.leafCount === 1 ? t.tasks_one : t.tasks_other}
+        </span>
+        {stats.groupCount > 0 && (
+          <>
+            <span className="text-ink-muted/50" aria-hidden="true">
+              ·
+            </span>
+            <span>
+              {stats.groupCount}{" "}
+              {stats.groupCount === 1 ? t.stats_groups_one : t.stats_groups_other}
+            </span>
+          </>
+        )}
+      </div>
+
+      <span className="hidden sm:inline text-paper-line" aria-hidden="true">
+        |
+      </span>
+
+      <div
+        role="group"
+        aria-label={t.filter_status_group}
+        className="flex items-center gap-1 flex-wrap"
+      >
+        {statusPills.map((pill) => {
+          const isActive = statusFilter === pill.status;
+          return (
+            <button
+              key={pill.status}
+              type="button"
+              onClick={() => toggleFilter(pill.status)}
+              aria-pressed={isActive}
+              title={t.stats_filter_toggle(pill.label)}
+              className={clsx(
+                "inline-flex items-center gap-1.5 px-2 py-0.5 rounded border text-[11px] tabular-nums whitespace-nowrap transition focus:outline-none focus:ring-2 focus:ring-ink/15",
+                isActive
+                  ? pill.activeClass
+                  : "border-transparent hover:border-paper-line hover:bg-paper-warm/70 text-ink-muted hover:text-ink",
+              )}
+            >
+              <span
+                className={clsx("inline-block w-1.5 h-1.5 shrink-0", pill.dotClass)}
+                aria-hidden="true"
+              />
+              <span className={clsx(isActive ? "font-semibold" : "font-medium", "text-ink-soft")}>
+                {pill.count}
+              </span>
+              <span>{pill.label}</span>
+            </button>
+          );
+        })}
+      </div>
+
+      <div className="ml-auto flex items-center gap-x-3 gap-y-1 flex-wrap">
+        <div
+          className="flex items-center gap-2 whitespace-nowrap tabular-nums"
+          title={t.stats_progress_label}
+          aria-label={`${t.stats_progress_label}: ${stats.weightedProgress}%`}
+        >
+          <div className="w-16 h-1.5 rounded-full bg-paper-warm border border-paper-line overflow-hidden">
+            <div
+              className={clsx(
+                "h-full transition-all duration-200",
+                stats.weightedProgress >= 100 ? "bg-moss" : "bg-ink",
+              )}
+              style={{ width: `${stats.weightedProgress}%` }}
+            />
+          </div>
+          <span className="text-ink-soft font-medium">{stats.weightedProgress}%</span>
+        </div>
+
+        {stats.start && stats.end && (
+          <div
+            className="hidden md:flex items-center gap-1.5 whitespace-nowrap tabular-nums"
+            title={t.stats_span_label}
+          >
+            <Calendar size={11} className="text-ink-muted shrink-0" aria-hidden="true" />
+            <span>{formatSpan(stats.start, stats.end)}</span>
+            {stats.spanDays > 0 && (
+              <span className="text-ink-muted/70">
+                ({stats.spanDays}
+                {t.days_short})
+              </span>
+            )}
+          </div>
+        )}
+
+        {stats.hasBudget && (
+          <div
+            className="flex items-center gap-1 whitespace-nowrap tabular-nums text-ink-soft font-medium"
+            title={`${t.stats_budget_label}: ${formatBudgetFull(stats.totalBudget)}`}
+          >
+            <Wallet size={11} className="text-ink-muted shrink-0" aria-hidden="true" />
+            <span>{formatBudgetCompact(stats.totalBudget)}</span>
+          </div>
+        )}
+      </div>
+    </footer>
+  );
+}
+
+function formatBudgetCompact(n: number): string {
+  const abs = Math.abs(n);
+  if (abs >= 1_000_000) return `$${Math.round((n / 1_000_000) * 10) / 10}M`;
+  if (abs >= 1_000) return `$${Math.round((n / 1_000) * 10) / 10}K`;
+  return formatBudgetFull(n);
+}
+
+function formatBudgetFull(n: number): string {
+  return n.toLocaleString("en-US", {
+    style: "currency",
+    currency: "USD",
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 2,
+  });
 }
 
 function clampTaskListW(w: number): number {
