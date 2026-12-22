@@ -19,6 +19,7 @@ import {
   toISODate,
 } from "@/lib/date-utils";
 import type { Task, TaskId } from "@/lib/types";
+import { computeCriticalPath } from "@/lib/critical-path";
 import TimelineHeader, { TIMELINE_HEADER_H } from "./TimelineHeader";
 import TaskBar from "./TaskBar";
 import DependencyArrows from "./DependencyArrows";
@@ -40,6 +41,7 @@ export default function GanttChart({ rowHeight, onEdit }: Props) {
   const showDeps = useStore((s) => s.showDependencies);
   const showWeekends = useStore((s) => s.showWeekends);
   const showToday = useStore((s) => s.showToday);
+  const showCriticalPath = useStore((s) => s.showCriticalPath);
   const selectedId = useStore((s) => s.selectedId);
   const select = useStore((s) => s.select);
   const updateTask = useStore((s) => s.updateTask);
@@ -49,6 +51,10 @@ export default function GanttChart({ rowHeight, onEdit }: Props) {
 
   // Compute group bounds from children for display
   const tasks = useMemo(() => computeGroupBounds(tasksRaw), [tasksRaw]);
+  const criticalPath = useMemo(
+    () => (showCriticalPath ? computeCriticalPath(tasks) : null),
+    [showCriticalPath, tasks],
+  );
 
   const baseDayWidth = scale === "day" ? 40 : scale === "week" ? 18 : 8;
   const dayWidth = Math.max(1, baseDayWidth * zoom);
@@ -368,6 +374,9 @@ export default function GanttChart({ rowHeight, onEdit }: Props) {
                 hideWeekends={hideWeekends}
                 selected={selectedId === id}
                 readOnly={readOnly}
+                critical={criticalPath ? criticalPath.criticalTaskIds.has(id) : false}
+                dimmed={criticalPath ? !criticalPath.criticalTaskIds.has(id) : false}
+                totalSlack={criticalPath?.schedule.get(id)?.totalSlack}
                 onSelect={() => select(id)}
                 onEdit={() => onEdit(id)}
                 onUpdate={(patch) => updateTask(id, patch)}
@@ -392,7 +401,20 @@ export default function GanttChart({ rowHeight, onEdit }: Props) {
             readOnly={readOnly}
             onRemove={removeDependency}
             pending={pending}
+            criticalEdgeIds={criticalPath?.criticalEdgeIds}
+            highlightCritical={showCriticalPath}
           />
+        )}
+
+        {/* Subtle warning badge if dependencies contain a cycle during CPM view */}
+        {showCriticalPath && criticalPath?.hasCycle && (
+          <div
+            className="absolute top-2 left-2 z-20 px-2 py-1 rounded border border-accent/40 bg-paper/95 text-[10px] font-mono text-accent shadow-sm pointer-events-none"
+            data-no-export="true"
+            role="status"
+          >
+            {t.critical_path_cycle}
+          </div>
         )}
 
         {/* Drag-to-create row: aligned with the "Nueva tarea" row in the task table */}

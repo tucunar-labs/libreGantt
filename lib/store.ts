@@ -33,6 +33,7 @@ interface State extends GanttData {
   showDependencies: boolean;
   showWeekends: boolean;
   showToday: boolean;
+  showCriticalPath: boolean;
   labelMode: "in" | "out" | "off";
   columnWidths: { date: number; dur: number; budget: number; pct: number };
   fontScale: number;
@@ -54,6 +55,7 @@ interface Actions {
   setShowDependencies: (v: boolean) => void;
   setShowWeekends: (v: boolean) => void;
   setShowToday: (v: boolean) => void;
+  setShowCriticalPath: (v: boolean) => void;
   cycleLabelMode: () => void;
   setColumnWidth: (col: "date" | "dur" | "budget" | "pct", w: number) => void;
   setFontScale: (n: number) => void;
@@ -82,6 +84,7 @@ export const useStore = create<State & Actions>()(
       showDependencies: true,
       showWeekends: true,
       showToday: true,
+      showCriticalPath: false,
       labelMode: "in",
       columnWidths: { date: 42, dur: 32, budget: 96, pct: 36 },
       fontScale: 1,
@@ -234,6 +237,7 @@ export const useStore = create<State & Actions>()(
       setShowDependencies: (v) => set({ showDependencies: v }),
       setShowWeekends: (v) => set({ showWeekends: v }),
       setShowToday: (v) => set({ showToday: v }),
+      setShowCriticalPath: (v) => set({ showCriticalPath: v }),
       cycleLabelMode: () =>
         set((s) => ({
           labelMode:
@@ -330,6 +334,7 @@ export const useStore = create<State & Actions>()(
         showDependencies: s.showDependencies,
         showWeekends: s.showWeekends,
         showToday: s.showToday,
+        showCriticalPath: s.showCriticalPath,
         labelMode: s.labelMode,
         columnWidths: s.columnWidths,
         fontScale: s.fontScale,

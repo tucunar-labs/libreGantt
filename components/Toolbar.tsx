@@ -21,6 +21,7 @@ import {
   FileSpreadsheet,
   Code2,
   Share2,
+  Route,
 } from "lucide-react";
 import clsx from "clsx";
 import { useStore } from "@/lib/store";
@@ -59,6 +60,8 @@ export default function Toolbar({
   const setShowWeekends = useStore((s) => s.setShowWeekends);
   const showToday = useStore((s) => s.showToday);
   const setShowToday = useStore((s) => s.setShowToday);
+  const showCriticalPath = useStore((s) => s.showCriticalPath);
+  const setShowCriticalPath = useStore((s) => s.setShowCriticalPath);
   const labelMode = useStore((s) => s.labelMode);
   const cycleLabelMode = useStore((s) => s.cycleLabelMode);
   const fontScale = useStore((s) => s.fontScale);
@@ -257,6 +260,23 @@ export default function Toolbar({
               className={showToday ? "text-accent" : "text-ink-muted"}
             />
             {t.today_marker}
+          </button>
+
+          <button
+            onClick={() => setShowCriticalPath(!showCriticalPath)}
+            className={clsx(
+              "btn",
+              showCriticalPath &&
+                "bg-accent/10 border-accent/50 text-accent hover:text-accent hover:bg-accent/15",
+            )}
+            aria-pressed={showCriticalPath}
+            title={t.critical_path_toggle}
+          >
+            <Route
+              size={14}
+              className={showCriticalPath ? "text-accent" : "text-ink-muted"}
+            />
+            {t.critical_path}
           </button>
 
           <button

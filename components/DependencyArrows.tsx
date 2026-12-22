@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import type { Task, TaskId } from "@/lib/types";
+import { edgeKey } from "@/lib/critical-path";
 
 interface Props {
   tasks: Task[];
@@ -15,6 +16,10 @@ interface Props {
   totalHeight: number;
   readOnly?: boolean;
   onRemove: (from: TaskId, to: TaskId) => void;
+  /** Critical dependency edge keys (`${fromId}->${toId}`). */
+  criticalEdgeIds?: Set<string>;
+  /** When true, emphasize critical edges and dim non-critical ones. */
+  highlightCritical?: boolean;
   /** Pending linking ghost — rendered while user drags from a handle */
   pending?: {
     fromX: number;
@@ -34,6 +39,8 @@ export default function DependencyArrows({
   totalHeight,
   readOnly = false,
   onRemove,
+  criticalEdgeIds,
+  highlightCritical = false,
   pending,
 }: Props) {
   const [hover, setHover] = useState<string | null>(null);
@@ -41,7 +48,14 @@ export default function DependencyArrows({
   const rowIndex = new Map<TaskId, number>();
   visibleOrder.forEach((id, i) => rowIndex.set(id, i));
 
-  const arrows: { key: string; from: TaskId; to: TaskId; d: string; arrow: { x: number; y: number } }[] = [];
+  const arrows: {
+    key: string;
+    from: TaskId;
+    to: TaskId;
+    d: string;
+    arrow: { x: number; y: number };
+    isCritical: boolean;
+  }[] = [];
 
   for (const task of tasks) {
     const toIdx = rowIndex.get(task.id);
@@ -56,15 +70,22 @@ export default function DependencyArrows({
       const dstX = leftX(task.start);
       const dstY = toIdx * rowHeight + rowHeight / 2;
 
+      const key = edgeKey(fromId, task.id);
       const d = buildPath(srcX, srcY, dstX, dstY);
       arrows.push({
-        key: `${fromId}->${task.id}`,
+        key,
         from: fromId,
         to: task.id,
         d,
         arrow: { x: dstX, y: dstY },
+        isCritical: Boolean(highlightCritical && criticalEdgeIds?.has(key)),
       });
     }
+  }
+
+  // Draw critical arrows on top of non-critical ones
+  if (highlightCritical) {
+    arrows.sort((a, b) => Number(a.isCritical) - Number(b.isCritical));
   }
 
   return (
@@ -97,12 +118,40 @@ export default function DependencyArrows({
         >
           <path d="M 0 0 L 10 5 L 0 10 z" fill="#C2410C" />
         </marker>
+        <marker
+          id="dep-arrow-critical"
+          viewBox="0 0 10 10"
+          refX="8"
+          refY="5"
+          markerWidth="6"
+          markerHeight="6"
+          orient="auto-start-reverse"
+        >
+          <path d="M 0 0 L 10 5 L 0 10 z" fill="#C2410C" />
+        </marker>
       </defs>
 
-      {arrows.map((a) => (
+      {arrows.map((a) => {
+        const isHovered = hover === a.key;
+        const stroke = isHovered || a.isCritical ? "#C2410C" : "#2A2F3A";
+        const strokeWidth = isHovered ? 2.5 : a.isCritical ? 2.25 : 1.25;
+        const opacity = isHovered
+          ? 1
+          : highlightCritical
+          ? a.isCritical
+            ? 1
+            : 0.22
+          : 0.7;
+        const markerEnd = isHovered
+          ? "url(#dep-arrow-hover)"
+          : a.isCritical
+          ? "url(#dep-arrow-critical)"
+          : "url(#dep-arrow)";
+        return (
         <g
           key={a.key}
           className={readOnly ? "pointer-events-none" : "pointer-events-auto cursor-pointer"}
+          data-critical={a.isCritical ? "true" : undefined}
           onPointerEnter={readOnly ? undefined : () => setHover(a.key)}
           onPointerLeave={readOnly ? undefined : () => setHover(null)}
           onClick={readOnly ? undefined : () => onRemove(a.from, a.to)}
@@ -113,13 +162,13 @@ export default function DependencyArrows({
           <path
             d={a.d}
             fill="none"
-            stroke={hover === a.key ? "#C2410C" : "#2A2F3A"}
-            strokeWidth={hover === a.key ? 1.75 : 1.25}
+            stroke={stroke}
+            strokeWidth={strokeWidth}
             strokeLinecap="round"
-            markerEnd={hover === a.key ? "url(#dep-arrow-hover)" : "url(#dep-arrow)"}
-            opacity={hover === a.key ? 1 : 0.7}
+            markerEnd={markerEnd}
+            opacity={opacity}
           />
-          {hover === a.key && (
+          {isHovered && (
             <g transform={`translate(${a.arrow.x - 42}, ${a.arrow.y - 22})`}>
               <rect width={36} height={16} rx={3} fill="#C2410C" />
               <text x={18} y={11} textAnchor="middle" fontFamily="monospace" fontSize="10" fill="#FAFAF7">
@@ -128,7 +177,8 @@ export default function DependencyArrows({
             </g>
           )}
         </g>
-      ))}
+        );
+      })}
 
       {pending && (
         <path
