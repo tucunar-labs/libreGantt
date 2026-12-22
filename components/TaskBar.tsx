@@ -24,6 +24,12 @@ interface Props {
   hideWeekends: boolean;
   selected: boolean;
   readOnly?: boolean;
+  /** True when this task is on the critical path (while CPM overlay is active). */
+  critical?: boolean;
+  /** True when CPM overlay is active and this task is NOT on the critical path. */
+  dimmed?: boolean;
+  /** Total slack in days when CPM overlay is active. */
+  totalSlack?: number;
   onSelect: () => void;
   onEdit: () => void;
   onUpdate: (patch: Partial<Task>) => void;
@@ -44,6 +50,9 @@ export default function TaskBar({
   hideWeekends,
   selected,
   readOnly = false,
+  critical = false,
+  dimmed = false,
+  totalSlack,
   onSelect,
   onEdit,
   onUpdate,
@@ -66,6 +75,8 @@ export default function TaskBar({
   } | null>(null);
 
   const color = task.color ?? "#0E1116";
+  const slackTitle =
+    totalSlack !== undefined ? t.slack_label(totalSlack) : undefined;
 
   const onPointerDown = (mode: Exclude<DragMode, null>) => (e: React.PointerEvent) => {
     if (readOnly || isGroup) return; // groups and read-only bars not draggable
@@ -132,21 +143,41 @@ export default function TaskBar({
   if (isGroup) {
     return (
       <div
-        className="absolute"
+        className={clsx(
+          "absolute transition-opacity",
+          dimmed && "opacity-35 hover:opacity-90",
+        )}
         style={{
           left: startOffset,
           width,
           top: rowHeight / 2 - 4,
           height: 8,
         }}
+        title={slackTitle}
+        data-critical={critical ? "true" : undefined}
         onClick={onSelect}
         onDoubleClick={onEdit}
         onPointerEnter={() => linkingActive && onLinkHover(task.id)}
         onPointerLeave={() => linkingActive && onLinkHover(null)}
       >
-        <div className="absolute inset-x-0 top-1/2 -translate-y-1/2 h-[3px] bg-ink rounded-full" />
-        <div className="absolute left-0 top-0 h-[10px] w-[2px] bg-ink rounded-sm" />
-        <div className="absolute right-0 top-0 h-[10px] w-[2px] bg-ink rounded-sm" />
+        <div
+          className={clsx(
+            "absolute inset-x-0 top-1/2 -translate-y-1/2 rounded-full transition-colors",
+            critical ? "h-[4px] bg-accent" : "h-[3px] bg-ink",
+          )}
+        />
+        <div
+          className={clsx(
+            "absolute left-0 top-0 h-[10px] w-[2px] rounded-sm transition-colors",
+            critical ? "bg-accent" : "bg-ink",
+          )}
+        />
+        <div
+          className={clsx(
+            "absolute right-0 top-0 h-[10px] w-[2px] rounded-sm transition-colors",
+            critical ? "bg-accent" : "bg-ink",
+          )}
+        />
       </div>
     );
   }
@@ -156,13 +187,18 @@ export default function TaskBar({
     const size = rowHeight - 14;
     return (
       <div
-        className="absolute group cursor-pointer"
+        className={clsx(
+          "absolute group cursor-pointer transition-opacity",
+          dimmed && "opacity-35 hover:opacity-90",
+        )}
         style={{
           left: startOffset - size / 2 + dayWidth / 2,
           top: rowHeight / 2 - size / 2,
           width: size,
           height: size,
         }}
+        title={slackTitle}
+        data-critical={critical ? "true" : undefined}
         onPointerDown={onPointerDown("move")}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
@@ -175,11 +211,18 @@ export default function TaskBar({
           className={clsx(
             "absolute inset-0 rotate-45 rounded-sm shadow-bar transition-shadow",
             selected && "ring-2 ring-offset-2 ring-offset-paper ring-ink",
+            critical && !selected && "outline outline-2 outline-accent outline-offset-2",
+            critical && selected && "outline outline-2 outline-accent outline-offset-4",
           )}
           style={{ background: color }}
         />
         {showLabel && (
-          <span className="absolute left-full top-1/2 -translate-y-1/2 ml-2 text-xs whitespace-nowrap font-medium text-ink-soft">
+          <span
+            className={clsx(
+              "absolute left-full top-1/2 -translate-y-1/2 ml-2 text-xs whitespace-nowrap font-medium",
+              critical ? "text-accent" : "text-ink-soft",
+            )}
+          >
             {task.name}
           </span>
         )}
@@ -193,8 +236,12 @@ export default function TaskBar({
 
   return (
     <div
-      className="absolute group"
+      className={clsx(
+        "absolute group transition-opacity",
+        dimmed && "opacity-35 hover:opacity-90",
+      )}
       style={{ left: startOffset, width, top: barTop, height: barH }}
+      data-critical={critical ? "true" : undefined}
       onPointerEnter={() => linkingActive && onLinkHover(task.id)}
       onPointerLeave={() => linkingActive && onLinkHover(null)}
     >
@@ -204,8 +251,11 @@ export default function TaskBar({
           "absolute inset-0 rounded-md shadow-bar transition-shadow",
           drag === "move" && "animate-[pulse-soft_1s_ease-in-out_infinite]",
           selected && "ring-2 ring-offset-2 ring-offset-paper ring-ink",
+          critical && !selected && "outline outline-2 outline-accent outline-offset-2",
+          critical && selected && "outline outline-2 outline-accent outline-offset-4",
         )}
         style={{ background: color }}
+        title={slackTitle}
         onPointerDown={onPointerDown("move")}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
