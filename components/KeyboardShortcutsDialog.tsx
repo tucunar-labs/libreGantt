@@ -33,6 +33,8 @@ export default function KeyboardShortcutsDialog({ onClose }: Props) {
     { keys: ["Del", "⌫"], label: t.shortcut_delete, joiner: "/" },
     { keys: ["Esc"], label: t.shortcut_escape },
     { keys: ["/"], label: t.shortcut_search },
+    { keys: ["T"], label: t.shortcut_today },
+    { keys: ["F"], label: t.shortcut_autofit },
     { keys: ["Ctrl/Cmd", "Z"], label: t.undo, joiner: "+" },
     { keys: ["Ctrl/Cmd", "Shift", "Z"], label: t.redo, joiner: "+" },
     { keys: ["?"], label: t.shortcut_help },

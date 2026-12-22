@@ -29,11 +29,14 @@ import {
   Undo2,
   Redo2,
   HelpCircle,
+  Crosshair,
+  Maximize2,
 } from "lucide-react";
 import clsx from "clsx";
 import { useStore } from "@/lib/store";
 import { exportPNG, exportPDF, exportJSON, exportCSV, importJSON } from "@/lib/export";
 import { parseCSVToGanttData } from "@/lib/import-csv";
+import { MAX_ZOOM, MIN_ZOOM, ZOOM_STEP } from "@/lib/timeline-utils";
 import type { GanttData, TimeScale } from "@/lib/types";
 import { useT } from "@/lib/i18n";
 
@@ -44,6 +47,8 @@ interface Props {
   onImportMermaidClick: () => void;
   onShareClick: () => void;
   onShortcutsClick: () => void;
+  onJumpToToday: () => void;
+  onAutoFit: () => void;
 }
 
 const TOOLBAR_FULL_H = 56;
@@ -57,6 +62,8 @@ export default function Toolbar({
   onImportMermaidClick,
   onShareClick,
   onShortcutsClick,
+  onJumpToToday,
+  onAutoFit,
 }: Props) {
   const t = useT();
   const readOnly = useStore((s) => s.readOnly);
@@ -367,9 +374,9 @@ export default function Toolbar({
             <MoveHorizontal size={14} className="text-ink-muted" />
             <input
               type="range"
-              min={0.25}
-              max={2}
-              step={0.05}
+              min={MIN_ZOOM}
+              max={MAX_ZOOM}
+              step={ZOOM_STEP}
               value={zoom}
               onChange={(e) => setZoom(parseFloat(e.target.value))}
               onDoubleClick={() => setZoom(1)}
@@ -380,6 +387,28 @@ export default function Toolbar({
               {Math.round(zoom * 100)}%
             </span>
           </div>
+
+          <button
+            type="button"
+            onClick={onJumpToToday}
+            className="btn"
+            title={t.jump_today_tip}
+            aria-label={t.jump_today_tip}
+          >
+            <Crosshair size={14} className="text-ink-muted" />
+            {t.jump_today}
+          </button>
+
+          <button
+            type="button"
+            onClick={onAutoFit}
+            className="btn"
+            title={t.auto_fit_tip}
+            aria-label={t.auto_fit_tip}
+          >
+            <Maximize2 size={14} className="text-ink-muted" />
+            {t.auto_fit}
+          </button>
 
           <div className="ml-auto flex items-center gap-2 flex-wrap">
             {!readOnly && (
