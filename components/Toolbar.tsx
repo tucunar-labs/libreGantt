@@ -23,6 +23,7 @@ import {
   Tag,
   FileSpreadsheet,
   Code2,
+  FileCode2,
   Share2,
   Route,
   Undo2,
@@ -39,6 +40,7 @@ interface Props {
   exportRef: React.RefObject<HTMLDivElement | null>;
   onRestartClick: () => void;
   onMermaidClick: (filename: string) => void;
+  onImportMermaidClick: () => void;
   onShareClick: () => void;
 }
 
@@ -50,6 +52,7 @@ export default function Toolbar({
   exportRef,
   onRestartClick,
   onMermaidClick,
+  onImportMermaidClick,
   onShareClick,
 }: Props) {
   const t = useT();
@@ -443,6 +446,16 @@ export default function Toolbar({
               <Code2 size={14} />
               Mermaid
             </button>
+            {!readOnly && (
+              <button
+                onClick={onImportMermaidClick}
+                className="btn"
+                title={t.import_mermaid}
+              >
+                <FileCode2 size={14} />
+                {t.import_mermaid}
+              </button>
+            )}
             <button
               onClick={onShareClick}
               className="btn"

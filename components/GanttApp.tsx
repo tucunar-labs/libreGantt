@@ -17,6 +17,7 @@ import GanttChart from "./GanttChart";
 import TaskDialog from "./TaskDialog";
 import RestartDialog from "./RestartDialog";
 import ExportMermaidDialog from "./ExportMermaidDialog";
+import ImportMermaidDialog from "./ImportMermaidDialog";
 import ShareDialog from "./ShareDialog";
 import LanguageSwitch from "./LanguageSwitch";
 import { format, fromISO } from "@/lib/date-utils";
@@ -37,6 +38,7 @@ export default function GanttApp() {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [restartOpen, setRestartOpen] = useState(false);
   const [mermaidFile, setMermaidFile] = useState<string | null>(null);
+  const [importMermaidOpen, setImportMermaidOpen] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
   const [shareError, setShareError] = useState(false);
   const [hydrated, setHydrated] = useState(false);
@@ -188,6 +190,7 @@ export default function GanttApp() {
         exportRef={exportRef}
         onRestartClick={() => setRestartOpen(true)}
         onMermaidClick={(filename) => setMermaidFile(filename)}
+        onImportMermaidClick={() => setImportMermaidOpen(true)}
         onShareClick={() => setShareOpen(true)}
       />
 
@@ -265,6 +268,9 @@ export default function GanttApp() {
       {restartOpen && !readOnly && <RestartDialog onClose={() => setRestartOpen(false)} />}
       {mermaidFile && (
         <ExportMermaidDialog filename={mermaidFile} onClose={() => setMermaidFile(null)} />
+      )}
+      {importMermaidOpen && !readOnly && (
+        <ImportMermaidDialog onClose={() => setImportMermaidOpen(false)} />
       )}
       {shareOpen && <ShareDialog onClose={() => setShareOpen(false)} />}
 
