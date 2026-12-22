@@ -21,6 +21,7 @@ import {
 import type { Task, TaskId } from "@/lib/types";
 import { computeCriticalPath } from "@/lib/critical-path";
 import { isFilterActive } from "@/lib/filter-tasks";
+import { getDayWidth } from "@/lib/timeline-utils";
 import TimelineHeader, { TIMELINE_HEADER_H } from "./TimelineHeader";
 import TaskBar from "./TaskBar";
 import DependencyArrows from "./DependencyArrows";
@@ -60,8 +61,7 @@ export default function GanttChart({ rowHeight, onEdit }: Props) {
     [showCriticalPath, tasks],
   );
 
-  const baseDayWidth = scale === "day" ? 40 : scale === "week" ? 18 : 8;
-  const dayWidth = Math.max(1, baseDayWidth * zoom);
+  const dayWidth = getDayWidth(scale, zoom);
   const hideWeekends = !showWeekends;
 
   const range = useMemo(

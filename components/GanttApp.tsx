@@ -5,11 +5,20 @@ import { Resizable } from "re-resizable";
 import { AlertTriangle, Calendar, CopyPlus, Eye, Search, Wallet, X } from "lucide-react";
 import clsx from "clsx";
 import { useShallow } from "zustand/react/shallow";
-import { useStore, selectVisibleOrder, setPersistSuppressed } from "@/lib/store";
+import { useStore, selectVisibleOrder, setPersistSuppressed, computeGroupBounds } from "@/lib/store";
 import { createHistoryState } from "@/lib/history";
 import { isFilterActive, type StatusFilter } from "@/lib/filter-tasks";
 import { computeProjectStats } from "@/lib/project-stats";
-import { getAdjacentTaskId } from "@/lib/keyboard-nav";
+import {
+  getAdjacentTaskId,
+  isEditableTarget,
+  resolveTimelineShortcut,
+} from "@/lib/keyboard-nav";
+import {
+  computeAutoFitZoom,
+  computeTodayScrollLeft,
+  getDayWidth,
+} from "@/lib/timeline-utils";
 import type { GanttData } from "@/lib/types";
 import { decodeSharePayload, extractShareHash } from "@/lib/share";
 import Toolbar from "./Toolbar";
@@ -22,7 +31,7 @@ import ImportMermaidDialog from "./ImportMermaidDialog";
 import ShareDialog from "./ShareDialog";
 import KeyboardShortcutsDialog from "./KeyboardShortcutsDialog";
 import LanguageSwitch from "./LanguageSwitch";
-import { format, fromISO } from "@/lib/date-utils";
+import { buildRange, format, fromISO, toISODate } from "@/lib/date-utils";
 import { useT } from "@/lib/i18n";
 
 const TASK_LIST_DEFAULT = 420;
@@ -46,9 +55,68 @@ export default function GanttApp() {
   const [shareError, setShareError] = useState(false);
   const [hydrated, setHydrated] = useState(false);
   const [taskListW, setTaskListW] = useState(TASK_LIST_DEFAULT);
+  const mainScrollRef = useRef<HTMLElement>(null);
   const exportRef = useRef<HTMLDivElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const localBackupRef = useRef<GanttData | null>(null);
+  const taskListWRef = useRef(taskListW);
+  taskListWRef.current = taskListW;
+
+  const scrollTimelineTo = (left: number) => {
+    const el = mainScrollRef.current;
+    if (!el) return;
+    if (typeof el.scrollTo === "function") {
+      el.scrollTo({ left, behavior: "smooth" });
+    } else {
+      el.scrollLeft = left;
+    }
+  };
+
+  const handleJumpToToday = () => {
+    const el = mainScrollRef.current;
+    if (!el) return;
+    const state = useStore.getState();
+    const tasks = computeGroupBounds(state.tasks);
+    const range = buildRange(
+      tasks.map((task) => task.start),
+      tasks.map((task) => task.end),
+      state.project.startDate,
+    );
+    const dayWidth = getDayWidth(state.scale, state.zoom);
+    const targetLeft = computeTodayScrollLeft({
+      rangeStartISO: toISODate(range.start),
+      totalDays: range.totalDays,
+      hideWeekends: !state.showWeekends,
+      dayWidth,
+      timelineOffsetX: taskListWRef.current,
+      viewportWidth: el.clientWidth,
+      contentWidth: el.scrollWidth,
+    });
+    scrollTimelineTo(targetLeft);
+  };
+
+  const handleAutoFit = () => {
+    const el = mainScrollRef.current;
+    if (!el) return;
+    const state = useStore.getState();
+    const tasks = computeGroupBounds(state.tasks);
+    const availableWidth =
+      el.clientWidth > taskListWRef.current
+        ? el.clientWidth - taskListWRef.current
+        : el.clientWidth;
+    const nextZoom = computeAutoFitZoom({
+      tasks,
+      viewportWidth: availableWidth,
+      scale: state.scale,
+      hideWeekends: !state.showWeekends,
+      paddingPx: 24,
+    });
+    state.setZoom(nextZoom);
+    scrollTimelineTo(0);
+  };
+
+  const timelineActionsRef = useRef({ handleJumpToToday, handleAutoFit });
+  timelineActionsRef.current = { handleJumpToToday, handleAutoFit };
 
   useEffect(() => {
     if (useStore.persist.hasHydrated()) {
@@ -184,6 +252,18 @@ export default function GanttApp() {
         e.preventDefault();
         searchInputRef.current?.focus();
         searchInputRef.current?.select();
+        return;
+      }
+
+      const timelineAction = resolveTimelineShortcut(e, {
+        modalOpen: otherOpen || helpOpen,
+      });
+      if (timelineAction === "jump-today") {
+        e.preventDefault();
+        timelineActionsRef.current.handleJumpToToday();
+      } else if (timelineAction === "auto-fit") {
+        e.preventDefault();
+        timelineActionsRef.current.handleAutoFit();
       }
     };
     window.addEventListener("keydown", onKeyDown);
@@ -259,6 +339,8 @@ export default function GanttApp() {
         onImportMermaidClick={() => setImportMermaidOpen(true)}
         onShareClick={() => setShareOpen(true)}
         onShortcutsClick={() => setShortcutsOpen(true)}
+        onJumpToToday={handleJumpToToday}
+        onAutoFit={handleAutoFit}
       />
 
       <TaskFilterBar searchInputRef={searchInputRef} />
@@ -306,7 +388,7 @@ export default function GanttApp() {
         </div>
       )}
 
-      <main className="flex-1 overflow-x-auto gantt-scroll">
+      <main ref={mainScrollRef} className="flex-1 overflow-x-auto gantt-scroll">
         <div
           ref={exportRef}
           className="bg-paper relative"
@@ -697,13 +779,5 @@ function formatBudgetFull(n: number): string {
 
 function clampTaskListW(w: number): number {
   return Math.max(TASK_LIST_MIN, Math.min(TASK_LIST_MAX, Math.round(w)));
-}
-
-function isEditableTarget(target: EventTarget | null): boolean {
-  if (!(target instanceof HTMLElement)) return false;
-  const tag = target.tagName;
-  if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return true;
-  if (target.isContentEditable) return true;
-  return Boolean(target.closest("[contenteditable='true'], [contenteditable='']"));
 }
 

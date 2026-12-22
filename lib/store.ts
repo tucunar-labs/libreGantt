@@ -6,6 +6,7 @@ import type { GanttData, Task, TaskId, Project, TimeScale } from "./types";
 import { TASK_COLORS } from "./types";
 import { createSampleData } from "./sample-data";
 import { todayISO } from "./date-utils";
+import { clampZoom } from "./timeline-utils";
 import {
   createHistoryState,
   pushHistory,
@@ -320,7 +321,7 @@ export const useStore = create<State & Actions>()(
           },
         })),
       setFontScale: (n) => set({ fontScale: Math.min(1.5, Math.max(0.8, n)) }),
-      setZoom: (n) => set({ zoom: Math.min(2, Math.max(0.25, n)) }),
+      setZoom: (n) => set({ zoom: clampZoom(n) }),
       setSearchQuery: (q) => set({ searchQuery: q }),
       setStatusFilter: (f) => set({ statusFilter: f }),
       clearFilters: () => set({ searchQuery: "", statusFilter: "all" }),
