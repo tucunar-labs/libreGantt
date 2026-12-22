@@ -20,6 +20,7 @@ import {
   type StatusFilter,
 } from "./filter-tasks";
 import { wouldCreateDependencyCycle } from "./dependency-graph";
+import { duplicateTaskTree, shiftTaskDates } from "./date-shift";
 import type { ProjectSettings } from "./json-io";
 
 export type AddDependencyResult =
@@ -67,7 +68,8 @@ interface Actions {
   addTask: (parentId?: TaskId | null) => TaskId;
   updateTask: (id: TaskId, patch: Partial<Task>) => void;
   deleteTask: (id: TaskId) => void;
-  duplicateTask: (id: TaskId) => void;
+  duplicateTask: (id: TaskId) => TaskId | null;
+  shiftTask: (id: TaskId, deltaDays: number, includeDescendants?: boolean) => void;
   moveRow: (id: TaskId, dir: -1 | 1) => void;
   indent: (id: TaskId) => void;
   outdent: (id: TaskId) => void;
@@ -264,26 +266,69 @@ export const useStore = create<State & Actions>()(
         }),
 
       duplicateTask: (id) => {
-        const src = get().tasks.find((t) => t.id === id);
-        if (!src) return;
-        const newId = uid();
-        const copy: Task = {
-          ...src,
-          id: newId,
-          name: src.name + " (copia)",
-          dependencies: [],
-        };
+        let createdRootId: TaskId | null = null;
         set((s) => {
-          const idx = s.order.indexOf(id);
+          if (!s.tasks.some((t) => t.id === id)) return {};
+          const cloned = duplicateTaskTree(s.tasks, id, uid);
+          if (!cloned.rootId || cloned.tasks.length === 0) return {};
+          createdRootId = cloned.rootId;
+
+          const copies = cloned.tasks.map((t) =>
+            t.id === cloned.rootId ? { ...t, name: `${t.name} (copia)` } : t,
+          );
+          const subtreeSourceIds = new Set<TaskId>(cloned.idMap.keys());
+
+          // Preserve original visual row order from s.order for cloned tasks
+          const orderedCloneIds: TaskId[] = [];
+          const placed = new Set<TaskId>();
+          for (const origId of s.order) {
+            if (subtreeSourceIds.has(origId)) {
+              const mapped = cloned.idMap.get(origId)!;
+              orderedCloneIds.push(mapped);
+              placed.add(mapped);
+            }
+          }
+          for (const copy of copies) {
+            if (!placed.has(copy.id)) orderedCloneIds.push(copy.id);
+          }
+
+          // Insert immediately after the original task and its contiguous descendants
+          let insertIdx = s.order.length;
+          const srcIdx = s.order.indexOf(id);
+          if (srcIdx !== -1) {
+            insertIdx = srcIdx + 1;
+            while (
+              insertIdx < s.order.length &&
+              subtreeSourceIds.has(s.order[insertIdx])
+            ) {
+              insertIdx++;
+            }
+          }
+
           const order = [...s.order];
-          order.splice(idx + 1, 0, newId);
+          order.splice(insertIdx, 0, ...orderedCloneIds);
           return {
-            tasks: [...s.tasks, copy],
+            tasks: [...s.tasks, ...copies],
             order,
             history: recordHistory(s),
           };
         });
+        return createdRootId;
       },
+
+      shiftTask: (id, deltaDays, includeDescendants = true) =>
+        set((s) => {
+          if (!Number.isFinite(deltaDays) || Math.trunc(deltaDays) === 0) {
+            return {};
+          }
+          if (!s.tasks.some((t) => t.id === id)) return {};
+          const tasks = shiftTaskDates(s.tasks, id, deltaDays, includeDescendants);
+          if (tasks.every((t, i) => t === s.tasks[i])) return {};
+          return {
+            tasks,
+            history: recordHistory(s),
+          };
+        }),
 
       moveRow: (id, dir) =>
         set((s) => {
