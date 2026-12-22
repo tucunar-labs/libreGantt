@@ -23,6 +23,7 @@ interface Props {
   /** When true, drag deltas walk over weekends (skipping Sat/Sun). */
   hideWeekends: boolean;
   selected: boolean;
+  readOnly?: boolean;
   onSelect: () => void;
   onEdit: () => void;
   onUpdate: (patch: Partial<Task>) => void;
@@ -42,6 +43,7 @@ export default function TaskBar({
   rowHeight,
   hideWeekends,
   selected,
+  readOnly = false,
   onSelect,
   onEdit,
   onUpdate,
@@ -66,7 +68,7 @@ export default function TaskBar({
   const color = task.color ?? "#0E1116";
 
   const onPointerDown = (mode: Exclude<DragMode, null>) => (e: React.PointerEvent) => {
-    if (isGroup) return; // groups not draggable
+    if (readOnly || isGroup) return; // groups and read-only bars not draggable
     e.stopPropagation();
     e.preventDefault();
     onSelect();
@@ -120,6 +122,7 @@ export default function TaskBar({
   };
 
   const handleLinkStart = (side: "left" | "right") => (e: React.PointerEvent) => {
+    if (readOnly) return;
     e.stopPropagation();
     e.preventDefault();
     onLinkStart(task.id, side, e);
@@ -246,36 +249,40 @@ export default function TaskBar({
       )}
 
       {/* Resize handles */}
-      <div
-        className="absolute left-0 top-0 bottom-0 w-2 cursor-ew-resize opacity-0 group-hover:opacity-100"
-        onPointerDown={onPointerDown("resize-left")}
-        onPointerMove={onPointerMove}
-        onPointerUp={onPointerUp}
-      >
-        <div className="absolute left-0.5 top-1/2 -translate-y-1/2 h-3 w-0.5 bg-paper/80 rounded-full" />
-      </div>
-      <div
-        className="absolute right-0 top-0 bottom-0 w-2 cursor-ew-resize opacity-0 group-hover:opacity-100"
-        onPointerDown={onPointerDown("resize-right")}
-        onPointerMove={onPointerMove}
-        onPointerUp={onPointerUp}
-      >
-        <div className="absolute right-0.5 top-1/2 -translate-y-1/2 h-3 w-0.5 bg-paper/80 rounded-full" />
-      </div>
+      {!readOnly && (
+        <>
+          <div
+            className="absolute left-0 top-0 bottom-0 w-2 cursor-ew-resize opacity-0 group-hover:opacity-100"
+            onPointerDown={onPointerDown("resize-left")}
+            onPointerMove={onPointerMove}
+            onPointerUp={onPointerUp}
+          >
+            <div className="absolute left-0.5 top-1/2 -translate-y-1/2 h-3 w-0.5 bg-paper/80 rounded-full" />
+          </div>
+          <div
+            className="absolute right-0 top-0 bottom-0 w-2 cursor-ew-resize opacity-0 group-hover:opacity-100"
+            onPointerDown={onPointerDown("resize-right")}
+            onPointerMove={onPointerMove}
+            onPointerUp={onPointerUp}
+          >
+            <div className="absolute right-0.5 top-1/2 -translate-y-1/2 h-3 w-0.5 bg-paper/80 rounded-full" />
+          </div>
 
-      {/* Linking handles */}
-      <button
-        className="absolute -left-[7px] top-1/2 -translate-y-1/2 h-3 w-3 rounded-full bg-paper border-2 border-ink opacity-0 group-hover:opacity-100 hover:scale-125 transition cursor-crosshair"
-        onPointerDown={handleLinkStart("left")}
-        title={t.connect_pred}
-        data-no-export="true"
-      />
-      <button
-        className="absolute -right-[7px] top-1/2 -translate-y-1/2 h-3 w-3 rounded-full bg-paper border-2 border-ink opacity-0 group-hover:opacity-100 hover:scale-125 transition cursor-crosshair"
-        onPointerDown={handleLinkStart("right")}
-        title={t.connect_succ}
-        data-no-export="true"
-      />
+          {/* Linking handles */}
+          <button
+            className="absolute -left-[7px] top-1/2 -translate-y-1/2 h-3 w-3 rounded-full bg-paper border-2 border-ink opacity-0 group-hover:opacity-100 hover:scale-125 transition cursor-crosshair"
+            onPointerDown={handleLinkStart("left")}
+            title={t.connect_pred}
+            data-no-export="true"
+          />
+          <button
+            className="absolute -right-[7px] top-1/2 -translate-y-1/2 h-3 w-3 rounded-full bg-paper border-2 border-ink opacity-0 group-hover:opacity-100 hover:scale-125 transition cursor-crosshair"
+            onPointerDown={handleLinkStart("right")}
+            title={t.connect_succ}
+            data-no-export="true"
+          />
+        </>
+      )}
 
       {/* Highlight when valid drop target during linking */}
       {linkingActive && (

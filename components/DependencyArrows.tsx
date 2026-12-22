@@ -13,6 +13,7 @@ interface Props {
   rowHeight: number;
   totalWidth: number;
   totalHeight: number;
+  readOnly?: boolean;
   onRemove: (from: TaskId, to: TaskId) => void;
   /** Pending linking ghost — rendered while user drags from a handle */
   pending?: {
@@ -31,6 +32,7 @@ export default function DependencyArrows({
   rowHeight,
   totalWidth,
   totalHeight,
+  readOnly = false,
   onRemove,
   pending,
 }: Props) {
@@ -100,10 +102,10 @@ export default function DependencyArrows({
       {arrows.map((a) => (
         <g
           key={a.key}
-          className="pointer-events-auto cursor-pointer"
-          onPointerEnter={() => setHover(a.key)}
-          onPointerLeave={() => setHover(null)}
-          onClick={() => onRemove(a.from, a.to)}
+          className={readOnly ? "pointer-events-none" : "pointer-events-auto cursor-pointer"}
+          onPointerEnter={readOnly ? undefined : () => setHover(a.key)}
+          onPointerLeave={readOnly ? undefined : () => setHover(null)}
+          onClick={readOnly ? undefined : () => onRemove(a.from, a.to)}
         >
           {/* invisible wide hit area */}
           <path d={a.d} fill="none" stroke="transparent" strokeWidth={10} />

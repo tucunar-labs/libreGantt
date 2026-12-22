@@ -1,14 +1,34 @@
 "use client";
 
 import { create } from "zustand";
-import { persist, createJSONStorage } from "zustand/middleware";
+import { persist, createJSONStorage, type StateStorage } from "zustand/middleware";
 import type { GanttData, Task, TaskId, Project, TimeScale } from "./types";
 import { TASK_COLORS } from "./types";
 import { createSampleData } from "./sample-data";
 import { todayISO } from "./date-utils";
 
+let persistSuppressed = false;
+
+/** Temporarily block writes to localStorage (used while viewing a shared read-only link). */
+export function setPersistSuppressed(suppressed: boolean): void {
+  persistSuppressed = suppressed;
+}
+
+const safeStorage: StateStorage = {
+  getItem: (name) => localStorage.getItem(name),
+  setItem: (name, value) => {
+    if (persistSuppressed) return;
+    localStorage.setItem(name, value);
+  },
+  removeItem: (name) => {
+    if (persistSuppressed) return;
+    localStorage.removeItem(name);
+  },
+};
+
 interface State extends GanttData {
   selectedId: TaskId | null;
+  readOnly: boolean;
   scale: TimeScale;
   showDependencies: boolean;
   showWeekends: boolean;
@@ -57,6 +77,7 @@ export const useStore = create<State & Actions>()(
     (set, get) => ({
       ...initial,
       selectedId: null,
+      readOnly: false,
       scale: "day",
       showDependencies: true,
       showWeekends: true,
@@ -300,7 +321,7 @@ export const useStore = create<State & Actions>()(
     }),
     {
       name: "gantt-app-v1",
-      storage: createJSONStorage(() => localStorage),
+      storage: createJSONStorage(() => safeStorage),
       partialize: (s) => ({
         project: s.project,
         tasks: s.tasks,

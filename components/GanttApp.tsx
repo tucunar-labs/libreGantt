@@ -2,12 +2,17 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Resizable } from "re-resizable";
-import { useStore } from "@/lib/store";
+import { AlertTriangle, CopyPlus, Eye, X } from "lucide-react";
+import { useStore, setPersistSuppressed } from "@/lib/store";
+import type { GanttData } from "@/lib/types";
+import { decodeSharePayload, extractShareHash } from "@/lib/share";
 import Toolbar from "./Toolbar";
 import TaskTable from "./TaskTable";
 import GanttChart from "./GanttChart";
 import TaskDialog from "./TaskDialog";
 import RestartDialog from "./RestartDialog";
+import ExportMermaidDialog from "./ExportMermaidDialog";
+import ShareDialog from "./ShareDialog";
 import LanguageSwitch from "./LanguageSwitch";
 import { format, fromISO } from "@/lib/date-utils";
 import { useT } from "@/lib/i18n";
@@ -21,13 +26,18 @@ const BASE_FONT_PX = 14;
 
 export default function GanttApp() {
   const fontScale = useStore((s) => s.fontScale);
+  const readOnly = useStore((s) => s.readOnly);
   const t = useT();
 
   const [editingId, setEditingId] = useState<string | null>(null);
   const [restartOpen, setRestartOpen] = useState(false);
+  const [mermaidFile, setMermaidFile] = useState<string | null>(null);
+  const [shareOpen, setShareOpen] = useState(false);
+  const [shareError, setShareError] = useState(false);
   const [hydrated, setHydrated] = useState(false);
   const [taskListW, setTaskListW] = useState(TASK_LIST_DEFAULT);
   const exportRef = useRef<HTMLDivElement>(null);
+  const localBackupRef = useRef<GanttData | null>(null);
 
   useEffect(() => {
     if (useStore.persist.hasHydrated()) {
@@ -45,6 +55,85 @@ export default function GanttApp() {
       if (!Number.isNaN(n)) setTaskListW(clampTaskListW(n));
     }
   }, []);
+
+  useEffect(() => {
+    if (!hydrated) return;
+
+    const applyHash = async () => {
+      const encoded = extractShareHash(window.location.hash);
+      if (!encoded) return;
+      const decoded = await decodeSharePayload(encoded);
+      if (!decoded) {
+        setShareError(true);
+        return;
+      }
+      setShareError(false);
+      if (!localBackupRef.current) {
+        const cur = useStore.getState();
+        localBackupRef.current = {
+          project: cur.project,
+          tasks: cur.tasks,
+          order: cur.order,
+        };
+      }
+      setPersistSuppressed(true);
+      setEditingId(null);
+      useStore.setState({
+        project: decoded.project,
+        tasks: decoded.tasks,
+        order: decoded.order,
+        selectedId: null,
+        readOnly: true,
+      });
+    };
+
+    applyHash();
+    window.addEventListener("hashchange", applyHash);
+    return () => {
+      window.removeEventListener("hashchange", applyHash);
+      setPersistSuppressed(false);
+    };
+  }, [hydrated]);
+
+  const clearShareHash = () => {
+    window.history.replaceState(null, "", window.location.pathname + window.location.search);
+  };
+
+  const handleMakeEditableCopy = () => {
+    const cur = useStore.getState();
+    localBackupRef.current = null;
+    setPersistSuppressed(false);
+    useStore.setState({
+      readOnly: false,
+      project: cur.project,
+      tasks: cur.tasks,
+      order: cur.order,
+    });
+    clearShareHash();
+  };
+
+  const handleExitSharedView = () => {
+    const backup = localBackupRef.current;
+    localBackupRef.current = null;
+    setPersistSuppressed(false);
+    if (backup) {
+      useStore.setState({
+        project: backup.project,
+        tasks: backup.tasks,
+        order: backup.order,
+        selectedId: null,
+        readOnly: false,
+      });
+    } else {
+      useStore.setState({ readOnly: false });
+    }
+    clearShareHash();
+  };
+
+  const handleEdit = (id: string) => {
+    if (readOnly) return;
+    setEditingId(id);
+  };
 
   const updateTaskListW = (w: number) => {
     const next = clampTaskListW(w);
@@ -67,7 +156,55 @@ export default function GanttApp() {
       className="min-h-screen flex flex-col"
       style={{ fontSize: `${BASE_FONT_PX * fontScale}px` }}
     >
-      <Toolbar exportRef={exportRef} onRestartClick={() => setRestartOpen(true)} />
+      <Toolbar
+        exportRef={exportRef}
+        onRestartClick={() => setRestartOpen(true)}
+        onMermaidClick={(filename) => setMermaidFile(filename)}
+        onShareClick={() => setShareOpen(true)}
+      />
+
+      {readOnly && (
+        <div
+          className="px-5 py-2 bg-marine-soft/50 border-b border-marine/20 flex items-center justify-between gap-3 flex-wrap text-xs"
+          data-no-export="true"
+        >
+          <div className="flex items-center gap-2 text-ink">
+            <Eye size={14} className="text-marine shrink-0" />
+            <span>{t.share_readonly_banner}</span>
+          </div>
+          <div className="flex items-center gap-2">
+            <button onClick={handleMakeEditableCopy} className="btn py-1 text-xs btn-primary">
+              <CopyPlus size={13} />
+              {t.share_make_copy}
+            </button>
+            <button onClick={handleExitSharedView} className="btn py-1 text-xs">
+              {t.share_exit}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {shareError && (
+        <div
+          className="px-5 py-2 bg-accent/10 border-b border-accent/30 flex items-center justify-between gap-3 text-xs"
+          data-no-export="true"
+        >
+          <div className="flex items-center gap-2 text-ink-soft">
+            <AlertTriangle size={14} className="text-accent shrink-0" />
+            <span>{t.share_invalid}</span>
+          </div>
+          <button
+            onClick={() => {
+              setShareError(false);
+              clearShareHash();
+            }}
+            className="btn btn-icon btn-ghost"
+            aria-label={t.dismiss}
+          >
+            <X size={14} />
+          </button>
+        </div>
+      )}
 
       <main className="flex-1 overflow-x-auto gantt-scroll">
         <div
@@ -87,15 +224,19 @@ export default function GanttApp() {
               handleStyles={{ right: { width: 6, right: -3, cursor: "col-resize" } }}
               className="shrink-0 gantt-task-list-panel"
             >
-              <TaskTable rowHeight={rowHeight} width={taskListW} onEdit={setEditingId} />
+              <TaskTable rowHeight={rowHeight} width={taskListW} onEdit={handleEdit} />
             </Resizable>
-            <GanttChart rowHeight={rowHeight} onEdit={setEditingId} />
+            <GanttChart rowHeight={rowHeight} onEdit={handleEdit} />
           </div>
         </div>
       </main>
 
-      {editingId && <TaskDialog id={editingId} onClose={() => setEditingId(null)} />}
-      {restartOpen && <RestartDialog onClose={() => setRestartOpen(false)} />}
+      {editingId && !readOnly && <TaskDialog id={editingId} onClose={() => setEditingId(null)} />}
+      {restartOpen && !readOnly && <RestartDialog onClose={() => setRestartOpen(false)} />}
+      {mermaidFile && (
+        <ExportMermaidDialog filename={mermaidFile} onClose={() => setMermaidFile(null)} />
+      )}
+      {shareOpen && <ShareDialog onClose={() => setShareOpen(false)} />}
 
       <LanguageSwitch />
     </div>
@@ -104,6 +245,7 @@ export default function GanttApp() {
 
 function ExportHeader() {
   const t = useT();
+  const readOnly = useStore((s) => s.readOnly);
   const project = useStore((s) => s.project);
   const setProject = useStore((s) => s.setProject);
   const tasks = useStore((s) => s.tasks);
@@ -131,6 +273,7 @@ function ExportHeader() {
       <input
         value={project.description ?? ""}
         onChange={(e) => setProject({ description: e.target.value })}
+        readOnly={readOnly}
         placeholder={t.project_description_placeholder}
         className="mt-1 w-full max-w-2xl bg-transparent border-none focus:outline-none focus:ring-0 px-0 py-0 text-sm text-ink-soft placeholder:text-ink-muted/60"
       />
