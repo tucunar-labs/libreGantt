@@ -93,6 +93,17 @@ const dict = {
     import_csv: "Importar CSV",
     invalid_csv: "Archivo CSV inválido",
     export_mermaid: "Exportar Mermaid",
+    import_mermaid: "Importar Mermaid",
+    import_mermaid_title: "Importar Mermaid Gantt",
+    import_mermaid_hint: "Pega un diagrama Mermaid Gantt o sube un archivo .mmd. Reemplaza el proyecto actual (se puede deshacer).",
+    import_mermaid_upload: "Subir .mmd",
+    import_mermaid_label: "Código Mermaid Gantt",
+    import_mermaid_submit: "Importar",
+    invalid_mermaid: "Diagrama Mermaid inválido",
+    import_mermaid_ready: (tasks: number, groups: number) =>
+      groups > 0
+        ? `Listo para importar ${tasks} ${tasks === 1 ? "tarea" : "tareas"} en ${groups} ${groups === 1 ? "sección" : "secciones"}.`
+        : `Listo para importar ${tasks} ${tasks === 1 ? "tarea" : "tareas"}.`,
     mermaid_title: "Exportar Mermaid Gantt",
     mermaid_hint: "Compatible con GitHub, GitLab, Notion y Markdown.",
     mermaid_sections: "Agrupar por secciones",
@@ -234,6 +245,17 @@ const dict = {
     import_csv: "Import CSV",
     invalid_csv: "Invalid CSV file",
     export_mermaid: "Export Mermaid",
+    import_mermaid: "Import Mermaid",
+    import_mermaid_title: "Import Mermaid Gantt",
+    import_mermaid_hint: "Paste a Mermaid Gantt diagram or upload a .mmd file. Replaces the current project (undoable).",
+    import_mermaid_upload: "Upload .mmd",
+    import_mermaid_label: "Mermaid Gantt code",
+    import_mermaid_submit: "Import",
+    invalid_mermaid: "Invalid Mermaid diagram",
+    import_mermaid_ready: (tasks: number, groups: number) =>
+      groups > 0
+        ? `Ready to import ${tasks} ${tasks === 1 ? "task" : "tasks"} across ${groups} ${groups === 1 ? "section" : "sections"}.`
+        : `Ready to import ${tasks} ${tasks === 1 ? "task" : "tasks"}.`,
     mermaid_title: "Export Mermaid Gantt",
     mermaid_hint: "Works in GitHub, GitLab, Notion, and Markdown.",
     mermaid_sections: "Group by sections",
