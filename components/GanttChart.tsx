@@ -31,6 +31,7 @@ interface Props {
 
 export default function GanttChart({ rowHeight, onEdit }: Props) {
   const t = useT();
+  const readOnly = useStore((s) => s.readOnly);
   const tasksRaw = useStore((s) => s.tasks);
   const visibleOrder = useStore(useShallow(selectVisibleOrder));
   const project = useStore((s) => s.project);
@@ -148,7 +149,7 @@ export default function GanttChart({ rowHeight, onEdit }: Props) {
   };
 
   const onCreateRowPointerDown = (e: React.PointerEvent) => {
-    if (e.button !== 0) return;
+    if (readOnly || e.button !== 0) return;
     e.preventDefault();
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
     const day = xToDay(e.clientX);
@@ -186,7 +187,7 @@ export default function GanttChart({ rowHeight, onEdit }: Props) {
     side: "left" | "right",
     e: React.PointerEvent,
   ) => {
-    if (!chartRef.current) return;
+    if (readOnly || !chartRef.current) return;
     const rect = chartRef.current.getBoundingClientRect();
     setLinking({
       fromId: taskId,
@@ -366,6 +367,7 @@ export default function GanttChart({ rowHeight, onEdit }: Props) {
                 rowHeight={rowHeight}
                 hideWeekends={hideWeekends}
                 selected={selectedId === id}
+                readOnly={readOnly}
                 onSelect={() => select(id)}
                 onEdit={() => onEdit(id)}
                 onUpdate={(patch) => updateTask(id, patch)}
@@ -387,12 +389,14 @@ export default function GanttChart({ rowHeight, onEdit }: Props) {
             rowHeight={rowHeight}
             totalWidth={totalWidth}
             totalHeight={totalHeight}
+            readOnly={readOnly}
             onRemove={removeDependency}
             pending={pending}
           />
         )}
 
         {/* Drag-to-create row: aligned with the "Nueva tarea" row in the task table */}
+        {!readOnly && (
         <div
           className="absolute left-0 right-0 cursor-crosshair group/create"
           style={{
@@ -424,6 +428,7 @@ export default function GanttChart({ rowHeight, onEdit }: Props) {
             );
           })()}
         </div>
+        )}
 
       </div>
     </div>

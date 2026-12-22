@@ -22,7 +22,8 @@ Todo vive en `localStorage`. Pensado para deploy en Vercel.
 - **Zoom de tiempo**: días / semanas / meses
 - **Zoom de tipografía**: 80%–150%
 - **Reiniciar proyecto** desde una nueva fecha (botón con confirmación)
-- **Export** a PNG y PDF (snapshot del contenido completo, no solo lo visible)
+- **Export** a PNG y PDF (snapshot del contenido completo, no solo lo visible), CSV y Mermaid Gantt (`.mmd` + copiar al portapapeles)
+- **Compartir (solo lectura)**: enlace local-first con el proyecto codificado en el `#hash` de la URL (sin backend; no sobrescribe el proyecto local de quien lo abre)
 - **Backup**: import / export JSON
 
 ## Atajos / interacciones

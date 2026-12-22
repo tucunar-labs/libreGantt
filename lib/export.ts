@@ -2,6 +2,11 @@
 
 import { toPng } from "html-to-image";
 import jsPDF from "jspdf";
+import type { GanttData } from "./types";
+import { buildCSV, buildMermaidGantt, type MermaidOptions } from "./export-formats";
+
+export { buildCSV, buildMermaidGantt };
+export type { MermaidOptions };
 
 async function snapshot(node: HTMLElement): Promise<string> {
   // While snapshotting, expand the task list panel and remove name
@@ -61,9 +66,24 @@ export async function exportPDF(node: HTMLElement, filename = "gantt.pdf") {
 }
 
 export function exportJSON(data: unknown, filename = "gantt.json") {
-  const blob = new Blob([JSON.stringify(data, null, 2)], {
-    type: "application/json",
-  });
+  downloadText(JSON.stringify(data, null, 2), filename, "application/json");
+}
+
+export function exportMermaid(
+  data: GanttData,
+  filename = "gantt.mmd",
+  opts?: MermaidOptions,
+) {
+  downloadText(buildMermaidGantt(data, opts), filename, "text/plain;charset=utf-8");
+}
+
+export function exportCSV(data: GanttData, filename = "gantt.csv") {
+  // Prepend UTF-8 BOM so Excel opens accented characters properly.
+  downloadText("\uFEFF" + buildCSV(data), filename, "text/csv;charset=utf-8");
+}
+
+function downloadText(content: string, filename: string, mimeType: string) {
+  const blob = new Blob([content], { type: mimeType });
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;

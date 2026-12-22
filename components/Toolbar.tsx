@@ -18,24 +18,35 @@ import {
   MoveHorizontal,
   CircleDot,
   Tag,
+  FileSpreadsheet,
+  Code2,
+  Share2,
 } from "lucide-react";
 import clsx from "clsx";
 import { useStore } from "@/lib/store";
-import { exportPNG, exportPDF, exportJSON, importJSON } from "@/lib/export";
+import { exportPNG, exportPDF, exportJSON, exportCSV, importJSON } from "@/lib/export";
 import type { GanttData, TimeScale } from "@/lib/types";
 import { useT } from "@/lib/i18n";
 
 interface Props {
   exportRef: React.RefObject<HTMLDivElement | null>;
   onRestartClick: () => void;
+  onMermaidClick: (filename: string) => void;
+  onShareClick: () => void;
 }
 
 const TOOLBAR_FULL_H = 56;
 const TOOLBAR_MIN_H = 8;
 const TOOLBAR_H_KEY = "gantt-toolbar-h";
 
-export default function Toolbar({ exportRef, onRestartClick }: Props) {
+export default function Toolbar({
+  exportRef,
+  onRestartClick,
+  onMermaidClick,
+  onShareClick,
+}: Props) {
   const t = useT();
+  const readOnly = useStore((s) => s.readOnly);
   const project = useStore((s) => s.project);
   const setProject = useStore((s) => s.setProject);
   const tasks = useStore((s) => s.tasks);
@@ -121,6 +132,14 @@ export default function Toolbar({ exportRef, onRestartClick }: Props) {
     exportJSON({ project, tasks, order }, slugify(project.name) + ".json");
   };
 
+  const handleExportCSV = () => {
+    exportCSV({ project, tasks, order }, slugify(project.name) + ".csv");
+  };
+
+  const handleMermaid = () => {
+    onMermaidClick(slugify(project.name) + ".mmd");
+  };
+
   const handleImportClick = () => fileRef.current?.click();
   const handleImport = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -162,6 +181,7 @@ export default function Toolbar({ exportRef, onRestartClick }: Props) {
             <input
               value={project.name}
               onChange={(e) => setProject({ name: e.target.value })}
+              readOnly={readOnly}
               className="font-display text-2xl bg-transparent border-none focus:outline-none focus:ring-0 px-1 py-0 min-w-0 max-w-[300px]"
               placeholder={t.untitled}
             />
@@ -280,17 +300,21 @@ export default function Toolbar({ exportRef, onRestartClick }: Props) {
           </div>
 
           <div className="ml-auto flex items-center gap-2 flex-wrap">
-            <button onClick={() => addTask(null)} className="btn btn-primary">
-              <Plus size={14} />
-              {t.add_task}
-            </button>
+            {!readOnly && (
+              <>
+                <button onClick={() => addTask(null)} className="btn btn-primary">
+                  <Plus size={14} />
+                  {t.add_task}
+                </button>
 
-            <button onClick={onRestartClick} className="btn" title={t.restart_tip}>
-              <RotateCcw size={14} />
-              {t.restart}
-            </button>
+                <button onClick={onRestartClick} className="btn" title={t.restart_tip}>
+                  <RotateCcw size={14} />
+                  {t.restart}
+                </button>
 
-            <div className="h-6 w-px bg-paper-line" />
+                <div className="h-6 w-px bg-paper-line" />
+              </>
+            )}
 
             <button
               onClick={handlePNG}
@@ -308,22 +332,50 @@ export default function Toolbar({ exportRef, onRestartClick }: Props) {
               <FileDown size={14} />
               {busy === "pdf" ? t.generating : "PDF"}
             </button>
+            <button
+              onClick={handleExportCSV}
+              className="btn"
+              title={t.export_csv}
+            >
+              <FileSpreadsheet size={14} />
+              CSV
+            </button>
+            <button
+              onClick={handleMermaid}
+              className="btn"
+              title={t.export_mermaid}
+            >
+              <Code2 size={14} />
+              Mermaid
+            </button>
+            <button
+              onClick={onShareClick}
+              className="btn"
+              title={t.share_tip}
+            >
+              <Share2 size={14} />
+              {t.share}
+            </button>
 
             <div className="h-6 w-px bg-paper-line" />
 
             <button onClick={handleExportJSON} className="btn btn-ghost" title={t.export_json}>
               <Download size={14} />
             </button>
-            <button onClick={handleImportClick} className="btn btn-ghost" title={t.import_json}>
-              <Upload size={14} />
-            </button>
-            <input
-              ref={fileRef}
-              type="file"
-              accept="application/json"
-              className="hidden"
-              onChange={handleImport}
-            />
+            {!readOnly && (
+              <>
+                <button onClick={handleImportClick} className="btn btn-ghost" title={t.import_json}>
+                  <Upload size={14} />
+                </button>
+                <input
+                  ref={fileRef}
+                  type="file"
+                  accept="application/json"
+                  className="hidden"
+                  onChange={handleImport}
+                />
+              </>
+            )}
           </div>
         </div>
       </div>

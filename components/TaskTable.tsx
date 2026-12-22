@@ -33,6 +33,7 @@ type ColId = "date" | "dur" | "budget" | "pct";
 
 export default function TaskTable({ rowHeight, width, onEdit }: Props) {
   const t = useT();
+  const readOnly = useStore((s) => s.readOnly);
   const tasks = useStore((s) => s.tasks);
   const visibleOrder = useStore(useShallow(selectVisibleOrder));
   const selectedId = useStore((s) => s.selectedId);
@@ -137,6 +138,7 @@ export default function TaskTable({ rowHeight, width, onEdit }: Props) {
               isGroup={isGroup}
               groupBudget={groupBudget}
               selected={selectedId === id}
+              readOnly={readOnly}
               rowHeight={rowHeight}
               widths={widths}
               onSelect={() => select(id)}
@@ -158,15 +160,23 @@ export default function TaskTable({ rowHeight, width, onEdit }: Props) {
         })}
 
         {/* Add row */}
-        <button
-          onClick={() => addTask(null)}
-          className="w-full flex items-center gap-2 px-3 text-sm text-ink-muted hover:text-ink hover:bg-paper-warm/50 transition border-b border-dashed border-paper-line"
-          style={{ height: rowHeight }}
-          data-no-export="true"
-        >
-          <Plus size={14} />
-          {t.new_task}
-        </button>
+        {!readOnly ? (
+          <button
+            onClick={() => addTask(null)}
+            className="w-full flex items-center gap-2 px-3 text-sm text-ink-muted hover:text-ink hover:bg-paper-warm/50 transition border-b border-dashed border-paper-line"
+            style={{ height: rowHeight }}
+            data-no-export="true"
+          >
+            <Plus size={14} />
+            {t.new_task}
+          </button>
+        ) : (
+          <div
+            className="w-full border-b border-dashed border-paper-line"
+            style={{ height: rowHeight }}
+            data-no-export="true"
+          />
+        )}
 
         {/* Totals row */}
         <div
@@ -283,6 +293,7 @@ function Row({
   isGroup,
   groupBudget,
   selected,
+  readOnly,
   rowHeight,
   widths,
   onSelect,
@@ -299,6 +310,7 @@ function Row({
   isGroup: boolean;
   groupBudget: number | undefined;
   selected: boolean;
+  readOnly: boolean;
   rowHeight: number;
   widths: { date: number; dur: number; budget: number; pct: number };
   onSelect: () => void;
@@ -319,7 +331,7 @@ function Row({
       )}
       style={{ height: rowHeight }}
       onClick={onSelect}
-      onDoubleClick={onEdit}
+      onDoubleClick={readOnly ? undefined : onEdit}
     >
       {/* indent + collapse */}
       <div style={{ width: depth * 14 }} className="shrink-0" />
@@ -394,6 +406,13 @@ function Row({
           >
             {groupBudget !== undefined ? formatBudgetCompact(groupBudget) : "—"}
           </span>
+        ) : readOnly ? (
+          <span
+            className="block w-full text-right truncate text-ink-soft"
+            title={task.budget !== undefined ? formatBudgetFull(task.budget) : ""}
+          >
+            {task.budget !== undefined ? formatBudgetFull(task.budget) : "—"}
+          </span>
         ) : (
           <BudgetInput value={task.budget} onChange={onBudgetChange} />
         )}
@@ -408,6 +427,7 @@ function Row({
       </div>
 
       {/* row actions — absolute overlay so they never displace the columns */}
+      {!readOnly && (
       <div
         className="absolute right-1 top-1/2 -translate-y-1/2 flex items-center gap-0.5 opacity-0 group-hover:opacity-100 bg-gradient-to-l from-paper-warm via-paper-warm to-paper-warm/0 pl-3 pr-1 rounded"
         data-no-export="true"
@@ -465,6 +485,7 @@ function Row({
           <Trash2 size={12} />
         </button>
       </div>
+      )}
     </div>
   );
 }
