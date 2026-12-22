@@ -6,6 +6,13 @@ import type { GanttData, Task, TaskId, Project, TimeScale } from "./types";
 import { TASK_COLORS } from "./types";
 import { createSampleData } from "./sample-data";
 import { todayISO } from "./date-utils";
+import {
+  createHistoryState,
+  pushHistory,
+  redoHistory,
+  undoHistory,
+  type HistoryState,
+} from "./history";
 
 let persistSuppressed = false;
 
@@ -38,6 +45,7 @@ interface State extends GanttData {
   columnWidths: { date: number; dur: number; budget: number; pct: number };
   fontScale: number;
   zoom: number;
+  history: HistoryState;
 }
 
 interface Actions {
@@ -66,12 +74,40 @@ interface Actions {
   reset: () => void;
   /** Wipe everything and start fresh from a chosen date. */
   restartFromDate: (startDate: string, projectName?: string) => void;
+  undo: () => void;
+  redo: () => void;
 }
 
 const initial: GanttData = createSampleData();
 
 function uid(): string {
   return "t-" + Math.random().toString(36).slice(2, 9);
+}
+
+function recordHistory(s: State): HistoryState {
+  return pushHistory(s.history, {
+    project: s.project,
+    tasks: s.tasks,
+    order: s.order,
+  });
+}
+
+function hasObjectChanges<T extends object>(prev: T, patch: Partial<T>): boolean {
+  for (const key of Object.keys(patch) as (keyof T)[]) {
+    const nextVal = patch[key];
+    const prevVal = prev[key];
+    if (Array.isArray(prevVal) && Array.isArray(nextVal)) {
+      if (
+        prevVal.length !== nextVal.length ||
+        prevVal.some((v, i) => !Object.is(v, nextVal[i]))
+      ) {
+        return true;
+      }
+    } else if (!Object.is(prevVal, nextVal)) {
+      return true;
+    }
+  }
+  return false;
 }
 
 export const useStore = create<State & Actions>()(
@@ -89,9 +125,16 @@ export const useStore = create<State & Actions>()(
       columnWidths: { date: 42, dur: 32, budget: 96, pct: 36 },
       fontScale: 1,
       zoom: 1,
+      history: createHistoryState(),
 
       setProject: (patch) =>
-        set((s) => ({ project: { ...s.project, ...patch } })),
+        set((s) => {
+          if (!hasObjectChanges(s.project, patch)) return {};
+          return {
+            project: { ...s.project, ...patch },
+            history: recordHistory(s),
+          };
+        }),
 
       addTask: (parentId = null) => {
         const id = uid();
@@ -130,18 +173,25 @@ export const useStore = create<State & Actions>()(
             tasks: [...s.tasks, newTask],
             order,
             selectedId: id,
+            history: recordHistory(s),
           };
         });
         return id;
       },
 
       updateTask: (id, patch) =>
-        set((s) => ({
-          tasks: s.tasks.map((t) => (t.id === id ? { ...t, ...patch } : t)),
-        })),
+        set((s) => {
+          const target = s.tasks.find((t) => t.id === id);
+          if (!target || !hasObjectChanges(target, patch)) return {};
+          return {
+            tasks: s.tasks.map((t) => (t.id === id ? { ...t, ...patch } : t)),
+            history: recordHistory(s),
+          };
+        }),
 
       deleteTask: (id) =>
         set((s) => {
+          if (!s.tasks.some((t) => t.id === id)) return {};
           const toRemove = new Set<TaskId>([id]);
           // cascade descendants
           let changed = true;
@@ -163,6 +213,7 @@ export const useStore = create<State & Actions>()(
               })),
             order: s.order.filter((x) => !toRemove.has(x)),
             selectedId: s.selectedId && toRemove.has(s.selectedId) ? null : s.selectedId,
+            history: recordHistory(s),
           };
         }),
 
@@ -180,7 +231,11 @@ export const useStore = create<State & Actions>()(
           const idx = s.order.indexOf(id);
           const order = [...s.order];
           order.splice(idx + 1, 0, newId);
-          return { tasks: [...s.tasks, copy], order };
+          return {
+            tasks: [...s.tasks, copy],
+            order,
+            history: recordHistory(s),
+          };
         });
       },
 
@@ -192,7 +247,7 @@ export const useStore = create<State & Actions>()(
           if (target < 0 || target >= s.order.length) return {};
           const order = [...s.order];
           [order[idx], order[target]] = [order[target], order[idx]];
-          return { order };
+          return { order, history: recordHistory(s) };
         }),
 
       indent: (id) =>
@@ -209,6 +264,7 @@ export const useStore = create<State & Actions>()(
             tasks: s.tasks.map((t) =>
               t.id === id ? { ...t, parentId: prevId } : t,
             ),
+            history: recordHistory(s),
           };
         }),
 
@@ -222,6 +278,7 @@ export const useStore = create<State & Actions>()(
             tasks: s.tasks.map((t) =>
               t.id === id ? { ...t, parentId: parent.parentId } : t,
             ),
+            history: recordHistory(s),
           };
         }),
 
@@ -269,34 +326,42 @@ export const useStore = create<State & Actions>()(
                 ? { ...t, dependencies: [...t.dependencies, from] }
                 : t,
             ),
+            history: recordHistory(s),
           };
         }),
 
       removeDependency: (from, to) =>
-        set((s) => ({
-          tasks: s.tasks.map((t) =>
-            t.id === to
-              ? { ...t, dependencies: t.dependencies.filter((d) => d !== from) }
-              : t,
-          ),
-        })),
+        set((s) => {
+          const target = s.tasks.find((t) => t.id === to);
+          if (!target || !target.dependencies.includes(from)) return {};
+          return {
+            tasks: s.tasks.map((t) =>
+              t.id === to
+                ? { ...t, dependencies: t.dependencies.filter((d) => d !== from) }
+                : t,
+            ),
+            history: recordHistory(s),
+          };
+        }),
 
       loadData: (data) =>
-        set({
+        set((s) => ({
           project: data.project,
           tasks: data.tasks,
           order: data.order ?? data.tasks.map((t) => t.id),
           selectedId: null,
-        }),
+          history: recordHistory(s),
+        })),
 
       reset: () => {
         const fresh = createSampleData();
-        set({
+        set((s) => ({
           project: fresh.project,
           tasks: fresh.tasks,
           order: fresh.order,
           selectedId: null,
-        });
+          history: recordHistory(s),
+        }));
       },
 
       restartFromDate: (startDate, projectName) => {
@@ -320,8 +385,51 @@ export const useStore = create<State & Actions>()(
           ],
           order: [seedId],
           selectedId: null,
+          history: recordHistory(s),
         }));
       },
+
+      undo: () =>
+        set((s) => {
+          if (s.readOnly) return {};
+          const res = undoHistory(s.history, {
+            project: s.project,
+            tasks: s.tasks,
+            order: s.order,
+          });
+          if (!res) return {};
+          const selectedExists =
+            s.selectedId !== null &&
+            res.snapshot.tasks.some((t) => t.id === s.selectedId);
+          return {
+            project: res.snapshot.project,
+            tasks: res.snapshot.tasks,
+            order: res.snapshot.order,
+            history: res.history,
+            selectedId: selectedExists ? s.selectedId : null,
+          };
+        }),
+
+      redo: () =>
+        set((s) => {
+          if (s.readOnly) return {};
+          const res = redoHistory(s.history, {
+            project: s.project,
+            tasks: s.tasks,
+            order: s.order,
+          });
+          if (!res) return {};
+          const selectedExists =
+            s.selectedId !== null &&
+            res.snapshot.tasks.some((t) => t.id === s.selectedId);
+          return {
+            project: res.snapshot.project,
+            tasks: res.snapshot.tasks,
+            order: res.snapshot.order,
+            history: res.history,
+            selectedId: selectedExists ? s.selectedId : null,
+          };
+        }),
     }),
     {
       name: "gantt-app-v1",

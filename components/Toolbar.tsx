@@ -22,6 +22,8 @@ import {
   Code2,
   Share2,
   Route,
+  Undo2,
+  Redo2,
 } from "lucide-react";
 import clsx from "clsx";
 import { useStore } from "@/lib/store";
@@ -70,6 +72,10 @@ export default function Toolbar({
   const setZoom = useStore((s) => s.setZoom);
   const addTask = useStore((s) => s.addTask);
   const loadData = useStore((s) => s.loadData);
+  const undo = useStore((s) => s.undo);
+  const redo = useStore((s) => s.redo);
+  const canUndo = useStore((s) => s.history.past.length > 0);
+  const canRedo = useStore((s) => s.history.future.length > 0);
 
   const fileRef = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState<null | "png" | "pdf">(null);
@@ -191,6 +197,29 @@ export default function Toolbar({
           </div>
 
           <div className="h-6 w-px bg-paper-line" />
+
+          {!readOnly && (
+            <div className="flex items-center gap-0.5 p-0.5 bg-paper-warm rounded-md border border-paper-line">
+              <button
+                onClick={undo}
+                disabled={!canUndo}
+                className="px-2 py-1 text-ink-muted hover:text-ink rounded disabled:opacity-35 disabled:cursor-not-allowed transition"
+                title={t.undo_tip}
+                aria-label={t.undo}
+              >
+                <Undo2 size={14} />
+              </button>
+              <button
+                onClick={redo}
+                disabled={!canRedo}
+                className="px-2 py-1 text-ink-muted hover:text-ink rounded disabled:opacity-35 disabled:cursor-not-allowed transition"
+                title={t.redo_tip}
+                aria-label={t.redo}
+              >
+                <Redo2 size={14} />
+              </button>
+            </div>
+          )}
 
           <div className="flex items-center gap-0.5 p-0.5 bg-paper-warm rounded-md border border-paper-line">
             {SCALE_OPTIONS.map((opt) => (

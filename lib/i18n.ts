@@ -111,6 +111,10 @@ const dict = {
     share_exit: "Volver a mi Gantt",
     share_invalid: "El enlace compartido es inválido o está corrupto.",
     dismiss: "Cerrar",
+    undo: "Deshacer",
+    undo_tip: "Deshacer (Ctrl/Cmd+Z)",
+    redo: "Rehacer",
+    redo_tip: "Rehacer (Ctrl/Cmd+Shift+Z)",
   },
   en: {
     loading: "loading…",
@@ -217,6 +221,10 @@ const dict = {
     share_exit: "Back to my Gantt",
     share_invalid: "The shared link is invalid or corrupted.",
     dismiss: "Dismiss",
+    undo: "Undo",
+    undo_tip: "Undo (Ctrl/Cmd+Z)",
+    redo: "Redo",
+    redo_tip: "Redo (Ctrl/Cmd+Shift+Z)",
   },
 } as const;
 
