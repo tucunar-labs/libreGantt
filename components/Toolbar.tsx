@@ -28,6 +28,7 @@ import {
   Route,
   Undo2,
   Redo2,
+  HelpCircle,
 } from "lucide-react";
 import clsx from "clsx";
 import { useStore } from "@/lib/store";
@@ -42,6 +43,7 @@ interface Props {
   onMermaidClick: (filename: string) => void;
   onImportMermaidClick: () => void;
   onShareClick: () => void;
+  onShortcutsClick: () => void;
 }
 
 const TOOLBAR_FULL_H = 56;
@@ -54,6 +56,7 @@ export default function Toolbar({
   onMermaidClick,
   onImportMermaidClick,
   onShareClick,
+  onShortcutsClick,
 }: Props) {
   const t = useT();
   const readOnly = useStore((s) => s.readOnly);
@@ -484,6 +487,14 @@ export default function Toolbar({
                 />
               </>
             )}
+            <button
+              onClick={onShortcutsClick}
+              className="btn btn-ghost"
+              title={t.shortcuts_tip}
+              aria-label={t.shortcuts_title}
+            >
+              <HelpCircle size={14} />
+            </button>
           </div>
         </div>
       </div>
