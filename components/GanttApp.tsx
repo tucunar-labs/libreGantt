@@ -9,6 +9,7 @@ import { useStore, selectVisibleOrder, setPersistSuppressed } from "@/lib/store"
 import { createHistoryState } from "@/lib/history";
 import { isFilterActive, type StatusFilter } from "@/lib/filter-tasks";
 import { computeProjectStats } from "@/lib/project-stats";
+import { getAdjacentTaskId } from "@/lib/keyboard-nav";
 import type { GanttData } from "@/lib/types";
 import { decodeSharePayload, extractShareHash } from "@/lib/share";
 import Toolbar from "./Toolbar";
@@ -19,6 +20,7 @@ import RestartDialog from "./RestartDialog";
 import ExportMermaidDialog from "./ExportMermaidDialog";
 import ImportMermaidDialog from "./ImportMermaidDialog";
 import ShareDialog from "./ShareDialog";
+import KeyboardShortcutsDialog from "./KeyboardShortcutsDialog";
 import LanguageSwitch from "./LanguageSwitch";
 import { format, fromISO } from "@/lib/date-utils";
 import { useT } from "@/lib/i18n";
@@ -40,10 +42,12 @@ export default function GanttApp() {
   const [mermaidFile, setMermaidFile] = useState<string | null>(null);
   const [importMermaidOpen, setImportMermaidOpen] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [shareError, setShareError] = useState(false);
   const [hydrated, setHydrated] = useState(false);
   const [taskListW, setTaskListW] = useState(TASK_LIST_DEFAULT);
   const exportRef = useRef<HTMLDivElement>(null);
+  const searchInputRef = useRef<HTMLInputElement>(null);
   const localBackupRef = useRef<GanttData | null>(null);
 
   useEffect(() => {
@@ -102,22 +106,84 @@ export default function GanttApp() {
     };
   }, [hydrated]);
 
+  const hasOtherModal = Boolean(
+    editingId || restartOpen || mermaidFile || importMermaidOpen || shareOpen,
+  );
+  const modalStateRef = useRef({ hasOtherModal, shortcutsOpen });
+  modalStateRef.current = { hasOtherModal, shortcutsOpen };
+
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (!(e.metaKey || e.ctrlKey) || e.altKey) return;
       if (isEditableTarget(e.target)) return;
-      if (useStore.getState().readOnly) return;
-      const key = e.key.toLowerCase();
-      if (key === "z") {
-        e.preventDefault();
-        if (e.shiftKey) {
-          useStore.getState().redo();
-        } else {
-          useStore.getState().undo();
+
+      const state = useStore.getState();
+
+      if ((e.metaKey || e.ctrlKey) && !e.altKey) {
+        if (state.readOnly) return;
+        const key = e.key.toLowerCase();
+        if (key === "z") {
+          e.preventDefault();
+          if (e.shiftKey) {
+            state.redo();
+          } else {
+            state.undo();
+          }
+        } else if (key === "y" && !e.shiftKey) {
+          e.preventDefault();
+          state.redo();
         }
-      } else if (key === "y" && !e.shiftKey) {
+        return;
+      }
+
+      if (e.altKey) return;
+
+      const { hasOtherModal: otherOpen, shortcutsOpen: helpOpen } =
+        modalStateRef.current;
+
+      if (e.key === "?") {
+        if (otherOpen) return;
         e.preventDefault();
-        useStore.getState().redo();
+        setShortcutsOpen((prev) => !prev);
+        return;
+      }
+
+      if (otherOpen || helpOpen) return;
+
+      if (e.key === "ArrowUp" || e.key === "ArrowDown") {
+        if (e.shiftKey) return;
+        const visible = selectVisibleOrder(state);
+        const nextId = getAdjacentTaskId(
+          visible,
+          state.selectedId,
+          e.key === "ArrowUp" ? "up" : "down",
+        );
+        if (nextId !== null) {
+          e.preventDefault();
+          state.select(nextId);
+        }
+        return;
+      }
+
+      if (e.key === "Delete" || e.key === "Backspace") {
+        if (!state.readOnly && state.selectedId !== null) {
+          e.preventDefault();
+          state.deleteTask(state.selectedId);
+        }
+        return;
+      }
+
+      if (e.key === "Escape") {
+        if (state.selectedId !== null) {
+          e.preventDefault();
+          state.select(null);
+        }
+        return;
+      }
+
+      if (e.key === "/") {
+        e.preventDefault();
+        searchInputRef.current?.focus();
+        searchInputRef.current?.select();
       }
     };
     window.addEventListener("keydown", onKeyDown);
@@ -192,9 +258,10 @@ export default function GanttApp() {
         onMermaidClick={(filename) => setMermaidFile(filename)}
         onImportMermaidClick={() => setImportMermaidOpen(true)}
         onShareClick={() => setShareOpen(true)}
+        onShortcutsClick={() => setShortcutsOpen(true)}
       />
 
-      <TaskFilterBar />
+      <TaskFilterBar searchInputRef={searchInputRef} />
 
       {readOnly && (
         <div
@@ -273,6 +340,9 @@ export default function GanttApp() {
         <ImportMermaidDialog onClose={() => setImportMermaidOpen(false)} />
       )}
       {shareOpen && <ShareDialog onClose={() => setShareOpen(false)} />}
+      {shortcutsOpen && (
+        <KeyboardShortcutsDialog onClose={() => setShortcutsOpen(false)} />
+      )}
 
       <ProjectStatsBar />
 
@@ -281,7 +351,11 @@ export default function GanttApp() {
   );
 }
 
-function TaskFilterBar() {
+function TaskFilterBar({
+  searchInputRef,
+}: {
+  searchInputRef: React.RefObject<HTMLInputElement | null>;
+}) {
   const t = useT();
   const tasks = useStore((s) => s.tasks);
   const visibleOrder = useStore(useShallow(selectVisibleOrder));
@@ -314,6 +388,7 @@ function TaskFilterBar() {
           className="absolute left-2.5 text-ink-muted pointer-events-none"
         />
         <input
+          ref={searchInputRef}
           type="text"
           value={searchQuery}
           onChange={(e) => setSearchQuery(e.target.value)}
