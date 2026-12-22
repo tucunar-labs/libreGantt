@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { Resizable } from "re-resizable";
 import { AlertTriangle, CopyPlus, Eye, X } from "lucide-react";
 import { useStore, setPersistSuppressed } from "@/lib/store";
+import { createHistoryState } from "@/lib/history";
 import type { GanttData } from "@/lib/types";
 import { decodeSharePayload, extractShareHash } from "@/lib/share";
 import Toolbar from "./Toolbar";
@@ -95,6 +96,28 @@ export default function GanttApp() {
     };
   }, [hydrated]);
 
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (!(e.metaKey || e.ctrlKey) || e.altKey) return;
+      if (isEditableTarget(e.target)) return;
+      if (useStore.getState().readOnly) return;
+      const key = e.key.toLowerCase();
+      if (key === "z") {
+        e.preventDefault();
+        if (e.shiftKey) {
+          useStore.getState().redo();
+        } else {
+          useStore.getState().undo();
+        }
+      } else if (key === "y" && !e.shiftKey) {
+        e.preventDefault();
+        useStore.getState().redo();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
+
   const clearShareHash = () => {
     window.history.replaceState(null, "", window.location.pathname + window.location.search);
   };
@@ -108,6 +131,7 @@ export default function GanttApp() {
       project: cur.project,
       tasks: cur.tasks,
       order: cur.order,
+      history: createHistoryState(),
     });
     clearShareHash();
   };
@@ -283,5 +307,13 @@ function ExportHeader() {
 
 function clampTaskListW(w: number): number {
   return Math.max(TASK_LIST_MIN, Math.min(TASK_LIST_MAX, Math.round(w)));
+}
+
+function isEditableTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  const tag = target.tagName;
+  if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return true;
+  if (target.isContentEditable) return true;
+  return Boolean(target.closest("[contenteditable='true'], [contenteditable='']"));
 }
 
