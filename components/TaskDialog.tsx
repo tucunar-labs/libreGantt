@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { X, Trash2, Copy, IndentIncrease, IndentDecrease, ChevronUp, ChevronDown } from "lucide-react";
-import { useStore } from "@/lib/store";
+import { hasChildren, useStore } from "@/lib/store";
 import { wouldCreateDependencyCycle } from "@/lib/dependency-graph";
 import { TASK_COLORS, type Task } from "@/lib/types";
 import clsx from "clsx";
@@ -20,6 +20,7 @@ export default function TaskDialog({ id, onClose }: Props) {
   const updateTask = useStore((s) => s.updateTask);
   const deleteTask = useStore((s) => s.deleteTask);
   const duplicateTask = useStore((s) => s.duplicateTask);
+  const shiftTask = useStore((s) => s.shiftTask);
   const indent = useStore((s) => s.indent);
   const outdent = useStore((s) => s.outdent);
   const moveRow = useStore((s) => s.moveRow);
@@ -54,9 +55,17 @@ export default function TaskDialog({ id, onClose }: Props) {
     }
     return false;
   };
+  const hasKids = hasChildren(allTasks, id);
   const depCandidates = allTasks.filter(
     (t) => t.id !== id && !isDescendant(t.id, id),
   );
+
+  const shiftActions = [
+    { delta: -7, label: tt.shift_minus_week, tip: tt.shift_minus_week_tip },
+    { delta: -1, label: tt.shift_minus_day, tip: tt.shift_minus_day_tip },
+    { delta: 1, label: tt.shift_plus_day, tip: tt.shift_plus_day_tip },
+    { delta: 7, label: tt.shift_plus_week, tip: tt.shift_plus_week_tip },
+  ];
 
   return (
     <div
@@ -89,32 +98,66 @@ export default function TaskDialog({ id, onClose }: Props) {
             />
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="field-label">{tt.start}</label>
-              <input
-                type="date"
-                className="field"
-                value={draft.start}
-                onChange={(e) => {
-                  const start = e.target.value;
-                  // keep end >= start
-                  const end = draft.end < start ? start : draft.end;
-                  commit({ start, end });
-                }}
-              />
+          <div className="space-y-2">
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="field-label">{tt.start}</label>
+                <input
+                  type="date"
+                  className="field"
+                  value={draft.start}
+                  onChange={(e) => {
+                    const start = e.target.value;
+                    // keep end >= start
+                    const end = draft.end < start ? start : draft.end;
+                    commit({ start, end });
+                  }}
+                />
+              </div>
+              <div>
+                <label className="field-label">{tt.end}</label>
+                <input
+                  type="date"
+                  className="field"
+                  value={draft.end}
+                  min={draft.start}
+                  onChange={(e) =>
+                    commit({ end: e.target.value < draft.start ? draft.start : e.target.value })
+                  }
+                />
+              </div>
             </div>
-            <div>
-              <label className="field-label">{tt.end}</label>
-              <input
-                type="date"
-                className="field"
-                value={draft.end}
-                min={draft.start}
-                onChange={(e) =>
-                  commit({ end: e.target.value < draft.start ? draft.start : e.target.value })
-                }
-              />
+            <div className="flex items-center justify-between gap-2 flex-wrap">
+              <span className="text-[11px] uppercase tracking-[0.12em] text-ink-muted font-sans">
+                {tt.shift_dates}
+                {hasKids && (
+                  <span className="ml-1.5 normal-case tracking-normal font-mono text-[10px] text-ink-muted/80">
+                    · {tt.shift_includes_subtasks}
+                  </span>
+                )}
+              </span>
+              <div
+                className="inline-flex items-center gap-0.5 p-0.5 bg-paper-warm rounded-md border border-paper-line"
+                role="group"
+                aria-label={tt.shift_dates}
+              >
+                {shiftActions.map((action) => (
+                  <button
+                    key={action.delta}
+                    type="button"
+                    onClick={() => shiftTask(id, action.delta, true)}
+                    className="px-2 py-0.5 text-xs font-mono rounded text-ink-soft hover:text-ink hover:bg-paper transition"
+                    title={
+                      hasKids
+                        ? `${action.tip} (${tt.shift_includes_subtasks})`
+                        : action.tip
+                    }
+                    aria-label={action.tip}
+                  >
+                    {action.label}
+                  </button>
+                ))}
+              </div>
             </div>
           </div>
 
@@ -329,7 +372,13 @@ export default function TaskDialog({ id, onClose }: Props) {
             <button className="btn btn-icon btn-ghost" onClick={() => indent(id)} aria-label={tt.indent}>
               <IndentIncrease size={16} />
             </button>
-            <button className="btn btn-icon btn-ghost" onClick={() => duplicateTask(id)} aria-label={tt.duplicate}>
+            <button
+              type="button"
+              className="btn btn-icon btn-ghost"
+              onClick={() => duplicateTask(id)}
+              aria-label={tt.duplicate}
+              title={hasKids ? tt.duplicate_subtree_tip : tt.duplicate}
+            >
               <Copy size={16} />
             </button>
           </div>
