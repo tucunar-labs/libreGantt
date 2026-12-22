@@ -6,8 +6,11 @@ import {
   RotateCcw,
   Image as ImageIcon,
   FileDown,
+  FileUp,
   Upload,
   Download,
+  AlertTriangle,
+  X,
   Eye,
   EyeOff,
   Type,
@@ -28,6 +31,7 @@ import {
 import clsx from "clsx";
 import { useStore } from "@/lib/store";
 import { exportPNG, exportPDF, exportJSON, exportCSV, importJSON } from "@/lib/export";
+import { parseCSVToGanttData } from "@/lib/import-csv";
 import type { GanttData, TimeScale } from "@/lib/types";
 import { useT } from "@/lib/i18n";
 
@@ -78,7 +82,9 @@ export default function Toolbar({
   const canRedo = useStore((s) => s.history.future.length > 0);
 
   const fileRef = useRef<HTMLInputElement>(null);
+  const csvFileRef = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState<null | "png" | "pdf">(null);
+  const [csvError, setCsvError] = useState<string | null>(null);
 
   const [toolbarH, setToolbarH] = useState<number>(TOOLBAR_FULL_H);
   const dragStateRef = useRef<{ startY: number; startH: number } | null>(null);
@@ -143,6 +149,27 @@ export default function Toolbar({
 
   const handleExportCSV = () => {
     exportCSV({ project, tasks, order }, slugify(project.name) + ".csv");
+  };
+
+  const handleImportCSVClick = () => csvFileRef.current?.click();
+  const handleImportCSV = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const text = await file.text();
+      const baseName = file.name.replace(/\.csv$/i, "").trim();
+      const result = parseCSVToGanttData(text, baseName || project.name);
+      if (result.ok) {
+        setCsvError(null);
+        loadData(result.data);
+      } else {
+        setCsvError(result.error);
+      }
+    } catch {
+      setCsvError(t.cant_read_file);
+    } finally {
+      e.target.value = "";
+    }
   };
 
   const handleMermaid = () => {
@@ -389,6 +416,25 @@ export default function Toolbar({
               <FileSpreadsheet size={14} />
               CSV
             </button>
+            {!readOnly && (
+              <>
+                <button
+                  onClick={handleImportCSVClick}
+                  className="btn"
+                  title={t.import_csv}
+                >
+                  <FileUp size={14} />
+                  {t.import_csv}
+                </button>
+                <input
+                  ref={csvFileRef}
+                  type="file"
+                  accept=".csv,text/csv"
+                  className="hidden"
+                  onChange={handleImportCSV}
+                />
+              </>
+            )}
             <button
               onClick={handleMermaid}
               className="btn"
@@ -428,6 +474,27 @@ export default function Toolbar({
           </div>
         </div>
       </div>
+
+      {csvError && (
+        <div
+          role="alert"
+          className="px-5 py-1.5 bg-red-50 border-b border-red-200 text-red-800 text-xs flex items-center gap-2"
+        >
+          <AlertTriangle size={14} className="shrink-0" />
+          <span className="truncate">
+            <strong className="font-medium">{t.invalid_csv}:</strong> {csvError}
+          </span>
+          <button
+            type="button"
+            onClick={() => setCsvError(null)}
+            className="ml-auto p-0.5 rounded hover:bg-red-100 transition"
+            aria-label={t.dismiss}
+            title={t.dismiss}
+          >
+            <X size={13} />
+          </button>
+        </div>
+      )}
 
       {/* Drag bar to compress/expand the toolbar */}
       <div
