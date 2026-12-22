@@ -13,6 +13,11 @@ import {
   undoHistory,
   type HistoryState,
 } from "./history";
+import {
+  filterTaskOrder,
+  isFilterActive,
+  type StatusFilter,
+} from "./filter-tasks";
 
 let persistSuppressed = false;
 
@@ -45,6 +50,8 @@ interface State extends GanttData {
   columnWidths: { date: number; dur: number; budget: number; pct: number };
   fontScale: number;
   zoom: number;
+  searchQuery: string;
+  statusFilter: StatusFilter;
   history: HistoryState;
 }
 
@@ -68,6 +75,9 @@ interface Actions {
   setColumnWidth: (col: "date" | "dur" | "budget" | "pct", w: number) => void;
   setFontScale: (n: number) => void;
   setZoom: (n: number) => void;
+  setSearchQuery: (q: string) => void;
+  setStatusFilter: (f: StatusFilter) => void;
+  clearFilters: () => void;
   addDependency: (from: TaskId, to: TaskId) => void;
   removeDependency: (from: TaskId, to: TaskId) => void;
   loadData: (data: GanttData) => void;
@@ -125,6 +135,8 @@ export const useStore = create<State & Actions>()(
       columnWidths: { date: 42, dur: 32, budget: 96, pct: 36 },
       fontScale: 1,
       zoom: 1,
+      searchQuery: "",
+      statusFilter: "all",
       history: createHistoryState(),
 
       setProject: (patch) =>
@@ -309,6 +321,9 @@ export const useStore = create<State & Actions>()(
         })),
       setFontScale: (n) => set({ fontScale: Math.min(1.5, Math.max(0.8, n)) }),
       setZoom: (n) => set({ zoom: Math.min(2, Math.max(0.25, n)) }),
+      setSearchQuery: (q) => set({ searchQuery: q }),
+      setStatusFilter: (f) => set({ statusFilter: f }),
+      clearFilters: () => set({ searchQuery: "", statusFilter: "all" }),
 
       addDependency: (from, to) =>
         set((s) => {
@@ -350,6 +365,8 @@ export const useStore = create<State & Actions>()(
           tasks: data.tasks,
           order: data.order ?? data.tasks.map((t) => t.id),
           selectedId: null,
+          searchQuery: "",
+          statusFilter: "all",
           history: recordHistory(s),
         })),
 
@@ -360,6 +377,8 @@ export const useStore = create<State & Actions>()(
           tasks: fresh.tasks,
           order: fresh.order,
           selectedId: null,
+          searchQuery: "",
+          statusFilter: "all",
           history: recordHistory(s),
         }));
       },
@@ -385,6 +404,8 @@ export const useStore = create<State & Actions>()(
           ],
           order: [seedId],
           selectedId: null,
+          searchQuery: "",
+          statusFilter: "all",
           history: recordHistory(s),
         }));
       },
@@ -461,8 +482,16 @@ function isDescendantOf(tasks: Task[], id: TaskId, ancestor: TaskId): boolean {
   return false;
 }
 
-/** Visible tasks honoring collapsed parents */
+/** Visible tasks honoring active search/status filters (or collapsed parents when unfiltered) */
 export function selectVisibleOrder(state: State): TaskId[] {
+  if (isFilterActive(state.searchQuery, state.statusFilter)) {
+    return filterTaskOrder(
+      state.tasks,
+      state.order,
+      state.searchQuery,
+      state.statusFilter,
+    );
+  }
   const collapsed = new Set(
     state.tasks.filter((t) => t.collapsed).map((t) => t.id),
   );

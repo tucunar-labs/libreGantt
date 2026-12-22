@@ -20,6 +20,7 @@ import {
 } from "@/lib/date-utils";
 import type { Task, TaskId } from "@/lib/types";
 import { computeCriticalPath } from "@/lib/critical-path";
+import { isFilterActive } from "@/lib/filter-tasks";
 import TimelineHeader, { TIMELINE_HEADER_H } from "./TimelineHeader";
 import TaskBar from "./TaskBar";
 import DependencyArrows from "./DependencyArrows";
@@ -48,6 +49,9 @@ export default function GanttChart({ rowHeight, onEdit }: Props) {
   const addTask = useStore((s) => s.addTask);
   const addDependency = useStore((s) => s.addDependency);
   const removeDependency = useStore((s) => s.removeDependency);
+  const searchQuery = useStore((s) => s.searchQuery);
+  const statusFilter = useStore((s) => s.statusFilter);
+  const filterActive = isFilterActive(searchQuery, statusFilter);
 
   // Compute group bounds from children for display
   const tasks = useMemo(() => computeGroupBounds(tasksRaw), [tasksRaw]);
@@ -88,7 +92,9 @@ export default function GanttChart({ rowHeight, onEdit }: Props) {
   }, [range, hideWeekends]);
 
   const totalWidth = dayInfo.visibleCount * dayWidth;
-  const totalRowsHeight = visibleOrder.length * rowHeight + rowHeight; // +1 for trailing empty row
+  const displayRowCount =
+    filterActive && visibleOrder.length === 0 ? 1 : visibleOrder.length;
+  const totalRowsHeight = displayRowCount * rowHeight + rowHeight; // +1 for trailing empty row
   // +rowHeight at the bottom so the chart aligns with the table's totals row.
   const totalHeight = totalRowsHeight + rowHeight;
 
@@ -422,7 +428,7 @@ export default function GanttChart({ rowHeight, onEdit }: Props) {
         <div
           className="absolute left-0 right-0 cursor-crosshair group/create"
           style={{
-            top: visibleOrder.length * rowHeight,
+            top: displayRowCount * rowHeight,
             height: rowHeight,
           }}
           onPointerDown={onCreateRowPointerDown}

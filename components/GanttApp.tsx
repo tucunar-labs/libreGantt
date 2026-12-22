@@ -2,9 +2,12 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Resizable } from "re-resizable";
-import { AlertTriangle, CopyPlus, Eye, X } from "lucide-react";
-import { useStore, setPersistSuppressed } from "@/lib/store";
+import { AlertTriangle, CopyPlus, Eye, Search, X } from "lucide-react";
+import clsx from "clsx";
+import { useShallow } from "zustand/react/shallow";
+import { useStore, selectVisibleOrder, setPersistSuppressed } from "@/lib/store";
 import { createHistoryState } from "@/lib/history";
+import { isFilterActive, type StatusFilter } from "@/lib/filter-tasks";
 import type { GanttData } from "@/lib/types";
 import { decodeSharePayload, extractShareHash } from "@/lib/share";
 import Toolbar from "./Toolbar";
@@ -187,6 +190,8 @@ export default function GanttApp() {
         onShareClick={() => setShareOpen(true)}
       />
 
+      <TaskFilterBar />
+
       {readOnly && (
         <div
           className="px-5 py-2 bg-marine-soft/50 border-b border-marine/20 flex items-center justify-between gap-3 flex-wrap text-xs"
@@ -263,6 +268,121 @@ export default function GanttApp() {
       {shareOpen && <ShareDialog onClose={() => setShareOpen(false)} />}
 
       <LanguageSwitch />
+    </div>
+  );
+}
+
+function TaskFilterBar() {
+  const t = useT();
+  const tasks = useStore((s) => s.tasks);
+  const visibleOrder = useStore(useShallow(selectVisibleOrder));
+  const searchQuery = useStore((s) => s.searchQuery);
+  const statusFilter = useStore((s) => s.statusFilter);
+  const setSearchQuery = useStore((s) => s.setSearchQuery);
+  const setStatusFilter = useStore((s) => s.setStatusFilter);
+  const clearFilters = useStore((s) => s.clearFilters);
+
+  const filterActive = isFilterActive(searchQuery, statusFilter);
+  const totalCount = tasks.length;
+  const shownCount = visibleOrder.length;
+
+  const STATUS_OPTIONS: { value: StatusFilter; label: string }[] = [
+    { value: "all", label: t.filter_all },
+    { value: "pending", label: t.filter_pending },
+    { value: "active", label: t.filter_active },
+    { value: "done", label: t.filter_done },
+    { value: "milestone", label: t.filter_milestone },
+  ];
+
+  return (
+    <div
+      className="px-5 py-1.5 bg-paper/90 border-b border-paper-line flex items-center gap-2.5 flex-wrap text-xs"
+      data-no-export="true"
+    >
+      <div className="relative flex items-center">
+        <Search
+          size={13}
+          className="absolute left-2.5 text-ink-muted pointer-events-none"
+        />
+        <input
+          type="text"
+          value={searchQuery}
+          onChange={(e) => setSearchQuery(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Escape") {
+              if (searchQuery) {
+                e.preventDefault();
+                setSearchQuery("");
+              } else {
+                e.currentTarget.blur();
+              }
+            }
+          }}
+          placeholder={t.search_placeholder}
+          aria-label={t.search_label}
+          className="h-7 w-52 sm:w-64 pl-7 pr-7 text-xs font-mono bg-paper border border-paper-line rounded-md text-ink placeholder:text-ink-muted/70 focus:outline-none focus:ring-2 focus:ring-ink/15 focus:border-ink/30 transition"
+        />
+        {searchQuery && (
+          <button
+            type="button"
+            onClick={() => setSearchQuery("")}
+            className="absolute right-1.5 p-0.5 rounded text-ink-muted hover:text-ink hover:bg-paper-warm transition"
+            aria-label={t.clear_search}
+            title={t.clear_search}
+          >
+            <X size={12} />
+          </button>
+        )}
+      </div>
+
+      <div
+        role="group"
+        aria-label={t.filter_status_group}
+        className="flex items-center gap-0.5 p-0.5 bg-paper-warm rounded-md border border-paper-line overflow-x-auto max-w-full"
+      >
+        {STATUS_OPTIONS.map((opt) => (
+          <button
+            key={opt.value}
+            type="button"
+            onClick={() => setStatusFilter(opt.value)}
+            aria-pressed={statusFilter === opt.value}
+            className={clsx(
+              "px-2 py-0.5 rounded text-[11px] font-medium whitespace-nowrap transition",
+              statusFilter === opt.value
+                ? "bg-paper text-ink shadow-sm"
+                : "text-ink-muted hover:text-ink",
+            )}
+          >
+            {opt.label}
+          </button>
+        ))}
+      </div>
+
+      <div className="ml-auto flex items-center gap-2">
+        <span
+          className={clsx(
+            "text-[11px] font-mono tabular-nums",
+            filterActive ? "text-ink" : "text-ink-muted",
+          )}
+          aria-label={t.filter_count_label(shownCount, totalCount)}
+          title={t.filter_count_label(shownCount, totalCount)}
+        >
+          {filterActive
+            ? `${t.filter_count(shownCount, totalCount)} ${totalCount === 1 ? t.tasks_one : t.tasks_other}`
+            : `${totalCount} ${totalCount === 1 ? t.tasks_one : t.tasks_other}`}
+        </span>
+
+        {filterActive && (
+          <button
+            type="button"
+            onClick={clearFilters}
+            className="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-accent/40 bg-accent/10 text-[11px] font-medium text-accent hover:bg-accent/15 transition"
+          >
+            <X size={11} />
+            {t.clear_filters}
+          </button>
+        )}
+      </div>
     </div>
   );
 }

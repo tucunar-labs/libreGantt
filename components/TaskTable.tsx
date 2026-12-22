@@ -18,6 +18,7 @@ import {
   rolledUpBudget,
 } from "@/lib/store";
 import type { Task } from "@/lib/types";
+import { isFilterActive } from "@/lib/filter-tasks";
 import { useT } from "@/lib/i18n";
 import { daysBetween } from "@/lib/date-utils";
 
@@ -45,6 +46,10 @@ export default function TaskTable({ rowHeight, width, onEdit }: Props) {
   const updateTask = useStore((s) => s.updateTask);
   const widths = useStore((s) => s.columnWidths);
   const setColumnWidth = useStore((s) => s.setColumnWidth);
+  const searchQuery = useStore((s) => s.searchQuery);
+  const statusFilter = useStore((s) => s.statusFilter);
+  const clearFilters = useStore((s) => s.clearFilters);
+  const filterActive = isFilterActive(searchQuery, statusFilter);
 
   const taskMap = new Map(tasks.map((t) => [t.id, t]));
 
@@ -158,6 +163,24 @@ export default function TaskTable({ rowHeight, width, onEdit }: Props) {
             />
           );
         })}
+
+        {filterActive && visibleOrder.length === 0 && (
+          <div
+            className="flex items-center justify-between gap-2 px-3 text-xs text-ink-muted border-b border-paper-line/70 bg-paper-warm/20"
+            style={{ height: rowHeight }}
+            role="status"
+            data-no-export="true"
+          >
+            <span className="truncate">{t.filter_empty}</span>
+            <button
+              type="button"
+              onClick={clearFilters}
+              className="text-accent hover:underline font-medium shrink-0"
+            >
+              {t.clear_filters}
+            </button>
+          </div>
+        )}
 
         {/* Add row */}
         {!readOnly ? (
