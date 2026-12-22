@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { X, Trash2, Copy, IndentIncrease, IndentDecrease, ChevronUp, ChevronDown } from "lucide-react";
 import { useStore } from "@/lib/store";
+import { wouldCreateDependencyCycle } from "@/lib/dependency-graph";
 import { TASK_COLORS, type Task } from "@/lib/types";
 import clsx from "clsx";
 import { useT } from "@/lib/i18n";
@@ -247,15 +248,30 @@ export default function TaskDialog({ id, onClose }: Props) {
               )}
               {depCandidates.map((t) => {
                 const checked = draft.dependencies.includes(t.id);
+                const wouldCycle =
+                  !checked && wouldCreateDependencyCycle(allTasks, id, t.id);
                 return (
                   <label
                     key={t.id}
-                    className="flex items-center gap-2 px-1.5 py-0.5 text-sm cursor-pointer hover:bg-paper rounded"
+                    className={clsx(
+                      "flex items-center gap-2 px-1.5 py-0.5 text-sm rounded",
+                      wouldCycle
+                        ? "opacity-50 cursor-not-allowed"
+                        : "cursor-pointer hover:bg-paper",
+                    )}
+                    title={wouldCycle ? tt.dependency_cycle_blocked : undefined}
                   >
                     <input
                       type="checkbox"
                       checked={checked}
+                      disabled={wouldCycle}
                       onChange={(e) => {
+                        if (
+                          e.target.checked &&
+                          wouldCreateDependencyCycle(allTasks, id, t.id)
+                        ) {
+                          return;
+                        }
                         const next = e.target.checked
                           ? [...draft.dependencies, t.id]
                           : draft.dependencies.filter((d) => d !== t.id);
@@ -264,7 +280,12 @@ export default function TaskDialog({ id, onClose }: Props) {
                       className="accent-ink"
                     />
                     <span className="font-mono text-xs text-ink-muted">{t.id.slice(2, 6)}</span>
-                    <span className="truncate">{t.name}</span>
+                    <span className="truncate flex-1">{t.name}</span>
+                    {wouldCycle && (
+                      <span className="text-[10px] font-mono uppercase tracking-wider text-accent shrink-0">
+                        {tt.dependency_cycle_tag}
+                      </span>
+                    )}
                   </label>
                 );
               })}

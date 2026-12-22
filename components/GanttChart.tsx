@@ -145,7 +145,15 @@ export default function GanttChart({ rowHeight, onEdit }: Props) {
     mouseY: number;
   } | null>(null);
   const [hoveredTask, setHoveredTask] = useState<TaskId | null>(null);
+  const [linkError, setLinkError] = useState<"cycle" | "self" | null>(null);
+  const linkErrorTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const chartRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    return () => {
+      if (linkErrorTimerRef.current) clearTimeout(linkErrorTimerRef.current);
+    };
+  }, []);
 
   // Drag-to-create on the empty bottom row
   const [dragCreate, setDragCreate] = useState<{
@@ -228,16 +236,24 @@ export default function GanttChart({ rowHeight, onEdit }: Props) {
       );
     };
     const onUp = () => {
-      setLinking((l) => {
-        if (l && hoveredTask && hoveredTask !== l.fromId) {
-          if (l.fromSide === "right") {
-            addDependency(l.fromId, hoveredTask);
-          } else {
-            addDependency(hoveredTask, l.fromId);
+      if (hoveredTask) {
+        if (hoveredTask === linking.fromId) {
+          setLinkError("self");
+          if (linkErrorTimerRef.current) clearTimeout(linkErrorTimerRef.current);
+          linkErrorTimerRef.current = setTimeout(() => setLinkError(null), 3000);
+        } else {
+          const result =
+            linking.fromSide === "right"
+              ? addDependency(linking.fromId, hoveredTask)
+              : addDependency(hoveredTask, linking.fromId);
+          if (!result.ok && (result.reason === "cycle" || result.reason === "self")) {
+            setLinkError(result.reason);
+            if (linkErrorTimerRef.current) clearTimeout(linkErrorTimerRef.current);
+            linkErrorTimerRef.current = setTimeout(() => setLinkError(null), 3000);
           }
         }
-        return null;
-      });
+      }
+      setLinking(null);
       setHoveredTask(null);
     };
     const onKey = (e: KeyboardEvent) => {
@@ -412,8 +428,20 @@ export default function GanttChart({ rowHeight, onEdit }: Props) {
           />
         )}
 
+        {/* Subtle warning badge if a dependency link was rejected */}
+        {linkError && (
+          <div
+            className="absolute top-2 left-2 z-30 px-2.5 py-1 rounded border border-accent/50 bg-paper/95 text-[11px] font-mono text-accent shadow-sm pointer-events-none"
+            data-no-export="true"
+            role="status"
+            aria-live="polite"
+          >
+            {linkError === "self" ? t.dependency_self_blocked : t.dependency_cycle_blocked}
+          </div>
+        )}
+
         {/* Subtle warning badge if dependencies contain a cycle during CPM view */}
-        {showCriticalPath && criticalPath?.hasCycle && (
+        {!linkError && showCriticalPath && criticalPath?.hasCycle && (
           <div
             className="absolute top-2 left-2 z-20 px-2 py-1 rounded border border-accent/40 bg-paper/95 text-[10px] font-mono text-accent shadow-sm pointer-events-none"
             data-no-export="true"

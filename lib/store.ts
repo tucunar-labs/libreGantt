@@ -19,7 +19,12 @@ import {
   isFilterActive,
   type StatusFilter,
 } from "./filter-tasks";
+import { wouldCreateDependencyCycle } from "./dependency-graph";
 import type { ProjectSettings } from "./json-io";
+
+export type AddDependencyResult =
+  | { ok: true }
+  | { ok: false; reason: "self" | "missing" | "duplicate" | "cycle" };
 
 let persistSuppressed = false;
 
@@ -80,7 +85,7 @@ interface Actions {
   setSearchQuery: (q: string) => void;
   setStatusFilter: (f: StatusFilter) => void;
   clearFilters: () => void;
-  addDependency: (from: TaskId, to: TaskId) => void;
+  addDependency: (from: TaskId, to: TaskId) => AddDependencyResult;
   removeDependency: (from: TaskId, to: TaskId) => void;
   loadData: (data: GanttData, settings?: ProjectSettings) => void;
   reset: () => void;
@@ -196,9 +201,36 @@ export const useStore = create<State & Actions>()(
       updateTask: (id, patch) =>
         set((s) => {
           const target = s.tasks.find((t) => t.id === id);
-          if (!target || !hasObjectChanges(target, patch)) return {};
+          if (!target) return {};
+          let nextPatch = patch;
+          if (patch.dependencies !== undefined) {
+            const prevDeps = new Set(target.dependencies);
+            const seenNew = new Set<TaskId>();
+            const safeDeps: TaskId[] = [];
+            let rejected = false;
+            for (const depId of patch.dependencies) {
+              if (prevDeps.has(depId)) {
+                safeDeps.push(depId);
+                continue;
+              }
+              if (seenNew.has(depId)) {
+                rejected = true;
+                continue;
+              }
+              if (wouldCreateDependencyCycle(s.tasks, id, depId)) {
+                rejected = true;
+                continue;
+              }
+              seenNew.add(depId);
+              safeDeps.push(depId);
+            }
+            if (rejected) {
+              nextPatch = { ...patch, dependencies: safeDeps };
+            }
+          }
+          if (!hasObjectChanges(target, nextPatch)) return {};
           return {
-            tasks: s.tasks.map((t) => (t.id === id ? { ...t, ...patch } : t)),
+            tasks: s.tasks.map((t) => (t.id === id ? { ...t, ...nextPatch } : t)),
             history: recordHistory(s),
           };
         }),
@@ -327,16 +359,27 @@ export const useStore = create<State & Actions>()(
       setStatusFilter: (f) => set({ statusFilter: f }),
       clearFilters: () => set({ searchQuery: "", statusFilter: "all" }),
 
-      addDependency: (from, to) =>
+      addDependency: (from, to) => {
+        let result: AddDependencyResult = { ok: true };
         set((s) => {
-          if (from === to) return {};
-          // prevent duplicate
+          if (from === to) {
+            result = { ok: false, reason: "self" };
+            return {};
+          }
           const target = s.tasks.find((t) => t.id === to);
-          if (!target) return {};
-          if (target.dependencies.includes(from)) return {};
-          // prevent direct cycle
           const source = s.tasks.find((t) => t.id === from);
-          if (source && source.dependencies.includes(to)) return {};
+          if (!target || !source) {
+            result = { ok: false, reason: "missing" };
+            return {};
+          }
+          if (target.dependencies.includes(from)) {
+            result = { ok: false, reason: "duplicate" };
+            return {};
+          }
+          if (wouldCreateDependencyCycle(s.tasks, to, from)) {
+            result = { ok: false, reason: "cycle" };
+            return {};
+          }
           return {
             tasks: s.tasks.map((t) =>
               t.id === to
@@ -345,7 +388,9 @@ export const useStore = create<State & Actions>()(
             ),
             history: recordHistory(s),
           };
-        }),
+        });
+        return result;
+      },
 
       removeDependency: (from, to) =>
         set((s) => {
