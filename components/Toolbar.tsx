@@ -34,10 +34,11 @@ import {
 } from "lucide-react";
 import clsx from "clsx";
 import { useStore } from "@/lib/store";
-import { exportPNG, exportPDF, exportJSON, exportCSV, importJSON } from "@/lib/export";
+import { exportPNG, exportPDF, exportJSON, exportCSV } from "@/lib/export";
 import { parseCSVToGanttData } from "@/lib/import-csv";
+import { parseProjectJson } from "@/lib/json-io";
 import { MAX_ZOOM, MIN_ZOOM, ZOOM_STEP } from "@/lib/timeline-utils";
-import type { GanttData, TimeScale } from "@/lib/types";
+import type { TimeScale } from "@/lib/types";
 import { useT } from "@/lib/i18n";
 
 interface Props {
@@ -83,6 +84,7 @@ export default function Toolbar({
   const setShowCriticalPath = useStore((s) => s.setShowCriticalPath);
   const labelMode = useStore((s) => s.labelMode);
   const cycleLabelMode = useStore((s) => s.cycleLabelMode);
+  const columnWidths = useStore((s) => s.columnWidths);
   const fontScale = useStore((s) => s.fontScale);
   const setFontScale = useStore((s) => s.setFontScale);
   const zoom = useStore((s) => s.zoom);
@@ -98,6 +100,7 @@ export default function Toolbar({
   const csvFileRef = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState<null | "png" | "pdf">(null);
   const [csvError, setCsvError] = useState<string | null>(null);
+  const [jsonError, setJsonError] = useState<{ label: string; detail: string } | null>(null);
 
   const [toolbarH, setToolbarH] = useState<number>(TOOLBAR_FULL_H);
   const dragStateRef = useRef<{ startY: number; startH: number } | null>(null);
@@ -157,7 +160,21 @@ export default function Toolbar({
   };
 
   const handleExportJSON = () => {
-    exportJSON({ project, tasks, order }, slugify(project.name) + ".json");
+    exportJSON(
+      { project, tasks, order },
+      slugify(project.name) + ".json",
+      {
+        scale,
+        showDependencies: showDeps,
+        showWeekends,
+        showToday,
+        showCriticalPath,
+        labelMode,
+        columnWidths,
+        fontScale,
+        zoom,
+      },
+    );
   };
 
   const handleExportCSV = () => {
@@ -174,11 +191,14 @@ export default function Toolbar({
       const result = parseCSVToGanttData(text, baseName || project.name);
       if (result.ok) {
         setCsvError(null);
+        setJsonError(null);
         loadData(result.data);
       } else {
+        setJsonError(null);
         setCsvError(result.error);
       }
     } catch {
+      setJsonError(null);
       setCsvError(t.cant_read_file);
     } finally {
       e.target.value = "";
@@ -194,14 +214,25 @@ export default function Toolbar({
     const file = e.target.files?.[0];
     if (!file) return;
     try {
-      const data = (await importJSON(file)) as GanttData;
-      if (data && data.project && Array.isArray(data.tasks)) {
-        loadData({ ...data, order: data.order ?? data.tasks.map((t) => t.id) });
+      const text = await file.text();
+      const result = parseProjectJson(text);
+      if (result.ok) {
+        setCsvError(null);
+        setJsonError(null);
+        loadData(result.data, result.settings);
       } else {
-        alert(t.invalid_json);
+        setCsvError(null);
+        setJsonError({
+          label: t.json_error_labels[result.code],
+          detail: result.error,
+        });
       }
     } catch {
-      alert(t.cant_read_file);
+      setCsvError(null);
+      setJsonError({
+        label: t.invalid_json,
+        detail: t.cant_read_file,
+      });
     } finally {
       e.target.value = "";
     }
@@ -499,18 +530,28 @@ export default function Toolbar({
 
             <div className="h-6 w-px bg-paper-line" />
 
-            <button onClick={handleExportJSON} className="btn btn-ghost" title={t.export_json}>
+            <button
+              onClick={handleExportJSON}
+              className="btn btn-ghost"
+              title={t.export_json_tip}
+              aria-label={t.export_json}
+            >
               <Download size={14} />
             </button>
             {!readOnly && (
               <>
-                <button onClick={handleImportClick} className="btn btn-ghost" title={t.import_json}>
+                <button
+                  onClick={handleImportClick}
+                  className="btn btn-ghost"
+                  title={t.import_json_tip}
+                  aria-label={t.import_json}
+                >
                   <Upload size={14} />
                 </button>
                 <input
                   ref={fileRef}
                   type="file"
-                  accept="application/json"
+                  accept=".json,application/json"
                   className="hidden"
                   onChange={handleImport}
                 />
@@ -541,6 +582,29 @@ export default function Toolbar({
             type="button"
             onClick={() => setCsvError(null)}
             className="ml-auto p-0.5 rounded hover:bg-red-100 transition"
+            aria-label={t.dismiss}
+            title={t.dismiss}
+          >
+            <X size={13} />
+          </button>
+        </div>
+      )}
+
+      {jsonError && (
+        <div
+          role="alert"
+          className="px-5 py-1.5 bg-red-50 border-b border-red-200 text-red-800 text-xs flex items-center gap-2"
+        >
+          <AlertTriangle size={14} className="shrink-0" />
+          <span className="min-w-0 break-words" title={jsonError.detail}>
+            <strong className="font-medium">{t.invalid_json}:</strong>{" "}
+            {jsonError.label !== t.invalid_json ? `${jsonError.label} — ` : ""}
+            {jsonError.detail}
+          </span>
+          <button
+            type="button"
+            onClick={() => setJsonError(null)}
+            className="ml-auto p-0.5 rounded hover:bg-red-100 transition shrink-0"
             aria-label={t.dismiss}
             title={t.dismiss}
           >
