@@ -4,9 +4,10 @@ import { toPng } from "html-to-image";
 import jsPDF from "jspdf";
 import type { GanttData } from "./types";
 import { buildCSV, buildMermaidGantt, type MermaidOptions } from "./export-formats";
+import { exportProjectJson, type ProjectSettings } from "./json-io";
 
-export { buildCSV, buildMermaidGantt };
-export type { MermaidOptions };
+export { buildCSV, buildMermaidGantt, exportProjectJson };
+export type { MermaidOptions, ProjectSettings };
 
 async function snapshot(node: HTMLElement): Promise<string> {
   // While snapshotting, expand the task list panel and remove name
@@ -65,8 +66,16 @@ export async function exportPDF(node: HTMLElement, filename = "gantt.pdf") {
   pdf.save(filename);
 }
 
-export function exportJSON(data: unknown, filename = "gantt.json") {
-  downloadText(JSON.stringify(data, null, 2), filename, "application/json");
+export function exportJSON(
+  data: GanttData,
+  filename = "gantt.json",
+  settings?: ProjectSettings,
+) {
+  downloadText(
+    exportProjectJson(data, settings),
+    filename,
+    "application/json;charset=utf-8",
+  );
 }
 
 export function exportMermaid(

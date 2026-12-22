@@ -19,6 +19,7 @@ import {
   isFilterActive,
   type StatusFilter,
 } from "./filter-tasks";
+import type { ProjectSettings } from "./json-io";
 
 let persistSuppressed = false;
 
@@ -81,7 +82,7 @@ interface Actions {
   clearFilters: () => void;
   addDependency: (from: TaskId, to: TaskId) => void;
   removeDependency: (from: TaskId, to: TaskId) => void;
-  loadData: (data: GanttData) => void;
+  loadData: (data: GanttData, settings?: ProjectSettings) => void;
   reset: () => void;
   /** Wipe everything and start fresh from a chosen date. */
   restartFromDate: (startDate: string, projectName?: string) => void;
@@ -360,7 +361,7 @@ export const useStore = create<State & Actions>()(
           };
         }),
 
-      loadData: (data) =>
+      loadData: (data, settings) =>
         set((s) => ({
           project: data.project,
           tasks: data.tasks,
@@ -369,6 +370,32 @@ export const useStore = create<State & Actions>()(
           searchQuery: "",
           statusFilter: "all",
           history: recordHistory(s),
+          ...(settings?.scale !== undefined ? { scale: settings.scale } : {}),
+          ...(settings?.showDependencies !== undefined
+            ? { showDependencies: settings.showDependencies }
+            : {}),
+          ...(settings?.showWeekends !== undefined
+            ? { showWeekends: settings.showWeekends }
+            : {}),
+          ...(settings?.showToday !== undefined ? { showToday: settings.showToday } : {}),
+          ...(settings?.showCriticalPath !== undefined
+            ? { showCriticalPath: settings.showCriticalPath }
+            : {}),
+          ...(settings?.labelMode !== undefined ? { labelMode: settings.labelMode } : {}),
+          ...(settings?.columnWidths !== undefined
+            ? {
+                columnWidths: {
+                  date: clampColumnWidth(settings.columnWidths.date),
+                  dur: clampColumnWidth(settings.columnWidths.dur),
+                  budget: clampColumnWidth(settings.columnWidths.budget),
+                  pct: clampColumnWidth(settings.columnWidths.pct),
+                },
+              }
+            : {}),
+          ...(settings?.fontScale !== undefined
+            ? { fontScale: Math.min(1.5, Math.max(0.8, settings.fontScale)) }
+            : {}),
+          ...(settings?.zoom !== undefined ? { zoom: clampZoom(settings.zoom) } : {}),
         })),
 
       reset: () => {
@@ -583,6 +610,10 @@ export function rolledUpBudget(tasks: Task[], id: TaskId): number | undefined {
   };
   walk(id);
   return found ? total : undefined;
+}
+
+function clampColumnWidth(w: number): number {
+  return Math.max(20, Math.min(240, Math.round(w)));
 }
 
 function daysBetween(a: string, b: string): number {
